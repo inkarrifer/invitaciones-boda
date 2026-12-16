@@ -19,18 +19,50 @@ Esta guía está adaptada a tu configuración actual en **Coolify** (`infra-shar
 
 ---
 
-## 2. Crear el proyecto en Coolify (`invitaciones-boda`)
+## 2. Crear el recurso en Coolify (`Docker Compose` solo con imágenes GHCR, sin vincular repo)
 
-1. En Coolify → **Projects** → **`+ Add`** → crea un proyecto llamado `invitaciones-boda` (ambiente `production`).
-2. Dentro del proyecto → **`+ New`** → **Git Repository** (o **Public/Private Repository** según cómo configuraste tu GitHub App en Coolify) → selecciona `inkarrifer/invitaciones-boda` rama `main`.
-3. En **Build Pack**, selecciona **Docker Compose**.
-4. En **Docker Compose Location**, escribe:
-   ```text
-   /docker-compose.prod.yml
+No necesitas conectar el repositorio Git en Coolify si despliegas desde las imágenes de GHCR:
+
+1. En Coolify → **Projects** → **`+`** → crea el proyecto `invitaciones-boda` (ambiente `production`).
+2. Dentro del proyecto → **`+ New`** → en la sección de Docker, elige **Docker Compose (Empty)** *(sin conectar GitHub)*.
+3. Pega directamente el contenido de [`docker-compose.prod.yml`](../docker-compose.prod.yml):
+   ```yaml
+   services:
+     api:
+       image: ghcr.io/${GHCR_OWNER:-inkarrifer}/invitaciones-boda-api:${IMAGE_TAG:-latest}
+       restart: unless-stopped
+       environment:
+         NODE_ENV: production
+         PORT: 3001
+         DATABASE_URL: ${DATABASE_URL:?Define DATABASE_URL}
+         CORS_ORIGIN: ${CORS_ORIGIN:-*}
+         JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET}
+         JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+         ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@invitaciones.local}
+         ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Define ADMIN_PASSWORD}
+         ADMIN_NAME: ${ADMIN_NAME:-Administrador}
+         STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+         UPLOAD_DIR: /app/uploads
+         PUBLIC_API_URL: ${PUBLIC_API_URL:-}
+       volumes:
+         - uploads_data:/app/uploads
+       expose:
+         - "3001"
+
+     web:
+       image: ghcr.io/${GHCR_OWNER:-inkarrifer}/invitaciones-boda-web:${IMAGE_TAG:-latest}
+       restart: unless-stopped
+       depends_on:
+         - api
+       expose:
+         - "80"
+
+   volumes:
+     uploads_data:
    ```
-5. **Paso muy importante (para conectar con `infra-shared`):**
-   - En la configuración del recurso Docker Compose → busca la opción **"Connect To Predefined Network"** (red `coolify`) y **actívala**.
-   - Esto permite que el contenedor `api` alcance al Postgres de `infra-shared` por su hostname interno.
+4. **Paso muy importante (para conectar con `infra-shared`):**
+   - En **Settings / General** del recurso Docker Compose, activa **"Connect To Predefined Network"** (red `coolify`).
+   - Esto permite que `api` alcance al Postgres de `infra-shared`, mientras `web` resuelve internamente `http://api:3001` para servir `/api/` y `/uploads/` bajo un único dominio.
 
 ---
 

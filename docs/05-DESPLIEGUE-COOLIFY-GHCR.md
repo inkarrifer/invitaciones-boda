@@ -1,56 +1,64 @@
-# Guía de Despliegue — GHCR CI/CD + Coolify (VPS)
+# Guía de Despliegue — GHCR CI/CD + Coolify (VPS con Postgres compartido)
 
-Esta guía cubre el despliegue de `invitaciones-boda` usando **GitHub Container Registry (GHCR)** y **Coolify** en tu VPS, con **persistencia de fotos en disco por defecto (`STORAGE_DRIVER=local`)**, soporte conmutable a **Cloudflare R2**, y **multi-dominio sin recompilar imágenes**.
-
----
-
-## 1. Cómo funciona la arquitectura en producción
-
-- **Un solo stack (`docker-compose.prod.yml`):**
-  - `postgres` (`postgres:16-alpine`): base de datos con volumen `postgres_data`.
-  - `api` (`invitaciones-boda-api`): corre `prisma migrate deploy` al iniciar, crea automáticamente el primer usuario `ADMIN` y el evento `boda-civil` si la BD está vacía (`BootstrapService`), y guarda fotos en `/app/uploads` (volumen `uploads_data`).
-  - `web` (`invitaciones-boda-web`): Nginx sirve la SPA de React y hace proxy interno de `/api/`, `/uploads/` y `/health` hacia `api:3001`.
-- **Ventaja multi-dominio:** Como `web` usa rutas relativas (`/api/...`, `/uploads/...`), la **misma imagen Docker** funciona en cualquier dominio que compre el cliente (o en subdominios/rutas `/e/:slug` para futuros clientes) sin tener que recompilar el frontend.
+Esta guía está adaptada a tu configuración actual en **Coolify** (`infra-shared` con PostgreSQL compartido), usando **GHCR**, **dominio temporal `http://`** primero y cambio posterior a **`https://`** sin recompilar imágenes.
 
 ---
 
-## 2. Paso 1 — Subir el repositorio a GitHub y generar imágenes en GHCR
+## 1. Crear la base de datos en tu PostgreSQL compartido (`infra-shared`)
 
-1. Crea un repositorio en GitHub (ej. `invitaciones-boda`) y haz push de la rama `main`.
-2. GitHub Actions ejecutará `.github/workflows/deploy.yml`:
-   - Corre `prisma:generate`, `typecheck`, `test` y `build`.
-   - Publica las imágenes en `ghcr.io/<tu-usuario-github>/invitaciones-boda-api:latest` y `ghcr.io/<tu-usuario-github>/invitaciones-boda-web:latest`.
-3. **Importante (visibilidad de paquetes GHCR):**
-   - Si el repo es privado, en GitHub → **Packages** (o perfil → Packages), verifica si las dos imágenes son públicas o, si las dejas privadas, crea un Personal Access Token (`read:packages`) para hacer `docker login ghcr.io` en tu VPS/Coolify.
+1. En Coolify, entra al proyecto **`infra-shared`** y abre tu servicio **PostgreSQL**.
+2. Copia su **Postgres URL (internal)** (tendrá un formato parecido a `postgres://postgres:CLAVE@<host-interno>:5432/postgres`).
+3. Abre la terminal del servidor o del contenedor Postgres (en Coolify → tu Postgres → **Terminal**) y crea la base de datos dedicada:
+   ```sql
+   psql -U postgres -c "CREATE DATABASE invitaciones_boda;"
+   ```
+4. Tu `DATABASE_URL` final será la URL interna reemplazando el nombre de BD al final por `/invitaciones_boda?schema=public`:
+   ```env
+   postgresql://postgres:CLAVE@<host-interno>:5432/invitaciones_boda?schema=public
+   ```
 
 ---
 
-## 3. Paso 2 — Crear el recurso en Coolify
+## 2. Crear el proyecto en Coolify (`invitaciones-boda`)
 
-1. En Coolify, entra a tu **Project** → **+ New Resource** → **Docker Compose** (conectado a tu repositorio de GitHub).
-2. En **Docker Compose Location**, apunta a:
+1. En Coolify → **Projects** → **`+ Add`** → crea un proyecto llamado `invitaciones-boda` (ambiente `production`).
+2. Dentro del proyecto → **`+ New`** → **Git Repository** (o **Public/Private Repository** según cómo configuraste tu GitHub App en Coolify) → selecciona `inkarrifer/invitaciones-boda` rama `main`.
+3. En **Build Pack**, selecciona **Docker Compose**.
+4. En **Docker Compose Location**, escribe:
    ```text
    /docker-compose.prod.yml
    ```
-3. En la configuración del servicio **`web`**, asigna el **dominio del cliente** (ej. `https://boda-cliente.com`) apuntando al puerto `80`.
-   - Asegúrate de que en el DNS del dominio (Cloudflare, Namecheap, etc.) exista el registro `A` apuntando a la IP de tu VPS.
-   - Si el dominio del cliente aún no está comprado, puedes usar temporalmente el subdominio `sslip.io` que genera Coolify para probar.
+5. **Paso muy importante (para conectar con `infra-shared`):**
+   - En la configuración del recurso Docker Compose → busca la opción **"Connect To Predefined Network"** (red `coolify`) y **actívala**.
+   - Esto permite que el contenedor `api` alcance al Postgres de `infra-shared` por su hostname interno.
 
 ---
 
-## 4. Paso 3 — Variables de Entorno en Coolify
+## 3. Configurar el dominio temporal `http://` (y futuro dominio definitivo)
 
-En la pestaña **Environment Variables** del recurso en Coolify, define al menos:
+1. En el mismo recurso Docker Compose, ubica el servicio **`web`** (puerto `80`) y haz clic en **Settings / Domains**.
+2. Para probar ahora con un dominio temporal HTTP:
+   - Usa el botón **Generate Domain** de Coolify (o escribe `http://boda-civil.TU_IP.sslip.io` — asegúrate de que empiece por **`http://`** y **no** por `https://` mientras sea temporal sin certificado).
+   - *Nota:* El panel `/admin` usa JWT en `localStorage` (no cookies `Secure`), así que funciona sin problemas en `http://`.
+3. **Más adelante, cuando el cliente compre su dominio definitivo (`boda-cliente.com`):**
+   - Apunta el registro `A` del dominio a la IP de tu VPS.
+   - Cambia el campo **Domains** de `web` a `https://boda-cliente.com` y haz clic en **Save** + **Deploy**.
+   - **No necesitas tocar código ni recompilar imágenes**, porque todas las rutas del frontend (`/api/...`, `/uploads/...`) son relativas al dominio activo.
+
+---
+
+## 4. Variables de Entorno en Coolify
+
+En **Environment Variables** del recurso Docker Compose, agrega:
 
 ```env
-GHCR_OWNER=tu-usuario-github-en-minusculas
+GHCR_OWNER=inkarrifer
 IMAGE_TAG=latest
 
-POSTGRES_USER=postgres
-POSTGRES_PASSWORD=una-clave-postgres-muy-segura
-POSTGRES_DB=invitaciones_boda
+DATABASE_URL=postgresql://postgres:CLAVE@HOST_INTERNO_INFRA_SHARED:5432/invitaciones_boda?schema=public
+CORS_ORIGIN=*
 
-JWT_SECRET=un-secreto-largo-aleatorio-de-32-caracteres
+JWT_SECRET=genera-aqui-un-secreto-largo-aleatorio
 JWT_EXPIRES_IN=7d
 
 ADMIN_EMAIL=tu-correo@tudominio.com
@@ -59,39 +67,25 @@ ADMIN_NAME=Administrador
 
 STORAGE_DRIVER=local
 PUBLIC_API_URL=
-CORS_ORIGIN=*
 ```
 
-### Variables opcionales (cuando las tengas listas)
-- **Google Sheets (espejo de confirmaciones):**
-  - `GOOGLE_SERVICE_ACCOUNT_EMAIL`
-  - `GOOGLE_PRIVATE_KEY`
-  - `GOOGLE_SHEET_RANGE=A:I`
-- **Notificaciones Email SMTP:**
-  - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `NOTIFY_EMAIL_TO`
-- **Si algún día migras fotos a Cloudflare R2:**
-  - Cambia `STORAGE_DRIVER=r2` y completa `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL`.
+*(Opcionalmente, agrega después las de Google Sheets `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_PRIVATE_KEY`, `GOOGLE_SHEET_RANGE=A:I` y SMTP `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `NOTIFY_EMAIL_TO`, o cambia `STORAGE_DRIVER=r2` cuando quieras usar Cloudflare R2).*
 
 ---
 
-## 5. Paso 4 — Persistencia de Fotos y Despliegue Automático (Webhook)
+## 5. Persistencia de fotos y Deploy automático (GHCR)
 
-1. **Volumen de fotos (`uploads_data`):**
-   - `docker-compose.prod.yml` ya declara el volumen nombrado `uploads_data:/app/uploads`.
-   - Las fotos subidas desde `/admin` sobrevivirán a reinicios y actualizaciones de imagen del contenedor `api`.
-2. **Webhook para Deploy Automático desde GitHub Actions:**
-   - En Coolify → tu recurso → pestaña **Webhooks**, copia la **Deploy Webhook URL** (y tu API token de Coolify si tu versión lo requiere).
-   - En GitHub → tu repo → **Settings → Secrets and variables → Actions**, agrega:
-     - `COOLIFY_WEBHOOK_URL`: la URL del webhook de Coolify.
-     - `COOLIFY_TOKEN` *(opcional, solo si tu webhook de Coolify exige Bearer token)*.
-   - A partir de ese momento, cada `git push` a `main` compila, sube a GHCR y despliega automáticamente en tu VPS.
+1. **Si el repo en GitHub es privado:** En GitHub → **Packages** (`invitaciones-boda-api` e `invitaciones-boda-web`), verifica que sean accesibles por el servidor (o haz `docker login ghcr.io` una sola vez en el VPS si están en privado).
+2. **Persistencia de fotos en el VPS:** `docker-compose.prod.yml` monta el volumen `uploads_data:/app/uploads` en `api`. En Coolify → **Storages** del servicio `api` podrás ver el volumen montado.
+3. **Webhook de Coolify en GitHub:**
+   - Copia la **Deploy Webhook URL** en Coolify → pestaña **Webhooks**.
+   - Agrégala en GitHub → `invitaciones-boda` → **Settings → Secrets and variables → Actions → `COOLIFY_WEBHOOK_URL`** (y `COOLIFY_TOKEN` si tu Coolify usa Bearer token).
+4. Haz clic en **Deploy** en Coolify. Al arrancar, `api` aplicará automáticamente las migraciones de Prisma y creará el usuario administrador + evento `boda-civil` en la BD compartida.
 
 ---
 
-## 6. Paso 5 — Verificación Post-Despliegue
+## 6. Verificación rápida
 
-1. Abre `https://tu-dominio.com/health` → debe responder `{"status":"ok",...}`.
-2. Entra a `https://tu-dominio.com/admin` con `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
-3. En **Evento y Diseño**, completa los datos reales de los novios, WhatsApp (`51...`), Google Sheet ID y elige Opción A, B o C.
-4. En **Fotos**, sube una imagen de prueba y verifica que cargue en `https://tu-dominio.com/` (incluso tras reiniciar el contenedor `api`, la foto debe seguir visible).
-5. En **Usuarios**, crea una cuenta con rol `COUPLE` si los novios también editarán datos o verán confirmados.
+1. `http://tu-dominio-temporal/health` → debe responder `{"status":"ok",...}`.
+2. `http://tu-dominio-temporal/admin` → entra con `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
+3. Prueba subir una foto de portada en **Fotos** y abre `http://tu-dominio-temporal/` para verificar que carga desde `/uploads/...`.

@@ -1,29 +1,11 @@
 services:
-  postgres:
-    image: postgres:16-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB:-invitaciones_boda}
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-invitaciones_boda}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
   api:
-    image: ghcr.io/${GHCR_OWNER:?Define GHCR_OWNER en minúsculas}/invitaciones-boda-api:${IMAGE_TAG:-latest}
+    image: ghcr.io/${GHCR_OWNER:-inkarrifer}/invitaciones-boda-api:${IMAGE_TAG:-latest}
     restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
     environment:
       NODE_ENV: production
       PORT: 3001
-      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-invitaciones_boda}?schema=public
+      DATABASE_URL: ${DATABASE_URL:?Define DATABASE_URL apuntando a tu Postgres compartido (infra-shared)}
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
       JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
@@ -53,7 +35,7 @@ services:
       - "3001"
 
   web:
-    image: ghcr.io/${GHCR_OWNER:?Define GHCR_OWNER en minúsculas}/invitaciones-boda-web:${IMAGE_TAG:-latest}
+    image: ghcr.io/${GHCR_OWNER:-inkarrifer}/invitaciones-boda-web:${IMAGE_TAG:-latest}
     restart: unless-stopped
     depends_on:
       - api
@@ -61,5 +43,4 @@ services:
       - "80"
 
 volumes:
-  postgres_data:
   uploads_data:

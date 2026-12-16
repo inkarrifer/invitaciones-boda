@@ -1,0 +1,16 @@
+{
+  "name": "invitaciones-boda",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plataforma de invitaciones digitales de boda con RSVP y QR - Monorepo pnpm",
+  "scripts": {
+    "build": "pnpm --filter @invitaciones-boda/api build && pnpm --filter @invitaciones-boda/web build",
+    "dev:api": "pnpm --filter @invitaciones-boda/api dev",
+    "dev:web": "pnpm --filter @invitaciones-boda/web dev",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

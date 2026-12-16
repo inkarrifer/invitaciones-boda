@@ -1,0 +1,133 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  COUPLE
+}
+
+enum EventType {
+  CIVIL
+  RELIGIOUS
+}
+
+enum RsvpStatus {
+  CONFIRMED
+  DECLINED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         UserRole @default(COUPLE)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Event {
+  id              String    @id @default(cuid())
+  slug            String    @unique
+  type            EventType
+  title           String
+  coupleNames     String
+  welcomeMessage  String?
+  storyText       String?
+  giftInfo        String?
+  eventDate       DateTime
+  venueName       String
+  venueAddress    String
+  mapUrl          String?
+  dressCode       String?
+  coverImageUrl   String?
+  coverStorageKey String?
+  themePreset     String    @default("champagne")
+  whatsappNumber  String?
+  googleSheetId   String?
+  requiresToken   Boolean   @default(false)
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  photos      EventPhoto[]
+  guestGroups GuestGroup[]
+  responses   RsvpResponse[]
+}
+
+model EventPhoto {
+  id         String   @id @default(cuid())
+  eventId    String
+  url        String
+  storageKey String?
+  caption    String?
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, sortOrder])
+}
+
+model GuestGroup {
+  id          String   @id @default(cuid())
+  eventId     String
+  inviteToken String   @unique
+  groupName   String
+  phone       String?
+  maxGuests   Int      @default(1)
+  tableNumber String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  event     Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  responses RsvpResponse[]
+
+  @@index([eventId])
+}
+
+model RsvpResponse {
+  id              String     @id @default(cuid())
+  eventId         String
+  guestGroupId    String?
+  fullName        String
+  phone           String?
+  email           String?
+  status          RsvpStatus
+  guestCount      Int        @default(1)
+  companionNames  String?
+  dietaryNotes    String?
+  messageToCouple String?
+  qrToken         String?    @unique
+  checkedInCount  Int        @default(0)
+  sheetSynced     Boolean    @default(false)
+  sheetSyncError  String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  event       Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  guestGroup  GuestGroup?  @relation(fields: [guestGroupId], references: [id], onDelete: SetNull)
+  checkinLogs CheckinLog[]
+
+  @@index([eventId])
+  @@index([guestGroupId])
+}
+
+model CheckinLog {
+  id           String   @id @default(cuid())
+  rsvpId       String
+  enteredCount Int
+  scannedBy    String?
+  createdAt    DateTime @default(now())
+
+  rsvp RsvpResponse @relation(fields: [rsvpId], references: [id], onDelete: Cascade)
+
+  @@index([rsvpId])
+}

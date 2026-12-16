@@ -1,0 +1,14 @@
+node_modules
+.pnpm-store
+dist
+build
+.next
+out
+.git
+.env
+.env.*
+uploads
+logs
+*.log
+coverage
+.vscode

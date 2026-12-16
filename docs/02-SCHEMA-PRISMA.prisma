@@ -1,0 +1,136 @@
+// Esquema Prisma — compatible con Fase 1 (Civil + Panel Admin/Fotos/Usuarios) y Fase 2 (Religioso + QR)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  COUPLE
+}
+
+enum EventType {
+  CIVIL
+  RELIGIOUS
+}
+
+enum RsvpStatus {
+  CONFIRMED
+  DECLINED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         UserRole @default(COUPLE)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Event {
+  id             String    @id @default(cuid())
+  slug           String    @unique // ej. "boda-civil", "boda-religiosa"
+  type           EventType
+  title          String
+  coupleNames    String
+  welcomeMessage String?   // Texto introductorio editable desde /admin
+  storyText      String?   // Historia breve opcional
+  giftInfo       String?   // Mesa de regalos / cuenta / Yape / Plin opcional
+  eventDate      DateTime
+  venueName      String
+  venueAddress   String
+  mapUrl         String?
+  dressCode      String?
+  coverImageUrl  String?   // Foto principal de portada
+  themePreset    String    @default("champagne") // champagne | olive | blush | midnight-gold (B) | royal-blue (C)
+  whatsappNumber String?   // Número de los novios para enlace wa.me
+  googleSheetId  String?   // ID del Google Sheet espejo
+  requiresToken  Boolean   @default(false) // false en Civil (abierto), true en Religioso (por cupos)
+  isActive       Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  photos      EventPhoto[]
+  guestGroups GuestGroup[]
+  responses   RsvpResponse[]
+}
+
+model EventPhoto {
+  id         String   @id @default(cuid())
+  eventId    String
+  url        String
+  storageKey String?  // Ruta relativa (local) o key del objeto (R2) para poder eliminarlo
+  caption    String?
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, sortOrder])
+}
+
+// Usado principalmente en Fase 2 (Boda Religiosa) para links únicos /i/:token y control de cupos
+model GuestGroup {
+  id          String   @id @default(cuid())
+  eventId     String
+  inviteToken String   @unique
+  groupName   String   // ej. "Familia Pérez"
+  phone       String?
+  maxGuests   Int      @default(1)
+  tableNumber String?  // Asignación de mesa
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  event     Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  responses RsvpResponse[]
+
+  @@index([eventId])
+}
+
+model RsvpResponse {
+  id              String     @id @default(cuid())
+  eventId         String
+  guestGroupId    String?    // Opcional en Fase 1 (Civil); vinculado en Fase 2
+  fullName        String
+  phone           String?
+  email           String?
+  status          RsvpStatus
+  guestCount      Int        @default(1) // Cantidad total de asistentes (incluyendo al titular)
+  companionNames  String?    // Nombres de acompañantes (opcional)
+  dietaryNotes    String?    // Alergias o restricciones alimentarias
+  messageToCouple String?    // Dedicatoria para los novios
+  qrToken         String?    @unique // Generado en Fase 2 cuando status = CONFIRMED
+  checkedInCount  Int        @default(0) // Soporte para ingreso parcial en puerta
+  sheetSynced     Boolean    @default(false)
+  sheetSyncError  String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  event       Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  guestGroup  GuestGroup?  @relation(fields: [guestGroupId], references: [id], onDelete: SetNull)
+  checkinLogs CheckinLog[]
+
+  @@index([eventId])
+  @@index([guestGroupId])
+}
+
+// Auditoría de escaneos en puerta (Fase 2)
+model CheckinLog {
+  id           String   @id @default(cuid())
+  rsvpId       String
+  enteredCount Int
+  scannedBy    String?
+  createdAt    DateTime @default(now())
+
+  rsvp RsvpResponse @relation(fields: [rsvpId], references: [id], onDelete: Cascade)
+
+  @@index([rsvpId])
+}

@@ -1,5 +1,10 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { RsvpStatus } from '@prisma/client';
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma, RsvpStatus } from '@prisma/client';
 import { GoogleSheetsService } from '../integrations/google-sheets.service';
 import { MailService } from '../integrations/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -319,6 +324,9 @@ export class EventsService {
         slug: true,
         title: true,
         coupleNames: true,
+        eventDate: true,
+        venueName: true,
+        venueAddress: true,
         whatsappNumber: true,
         googleSheetId: true,
       },
@@ -328,15 +336,43 @@ export class EventsService {
       throw new NotFoundException(`Evento "${slug}" no encontrado`);
     }
 
+    const fullName = dto.fullName.trim();
+    const phone = dto.phone?.trim() || null;
+    const email = dto.email?.trim().toLowerCase() || null;
+
+    const duplicateChecks: Prisma.RsvpResponseWhereInput[] = [
+      { fullName: { equals: fullName, mode: 'insensitive' } },
+    ];
+    if (email) {
+      duplicateChecks.push({ email: { equals: email, mode: 'insensitive' } });
+    }
+    if (phone && phone.replace(/\D/g, '').length >= 6) {
+      duplicateChecks.push({ phone });
+    }
+
+    const existingRsvp = await this.prisma.rsvpResponse.findFirst({
+      where: {
+        eventId: event.id,
+        OR: duplicateChecks,
+      },
+      select: { id: true, fullName: true },
+    });
+
+    if (existingRsvp) {
+      throw new ConflictException(
+        `Ya registramos una respuesta para "${existingRsvp.fullName}". Si necesitas modificar tu asistencia o cantidad de personas, avísanos por WhatsApp.`,
+      );
+    }
+
     const guestCount =
       dto.status === RsvpStatus.CONFIRMED ? (dto.guestCount ?? 1) : 0;
 
     const rsvp = await this.prisma.rsvpResponse.create({
       data: {
         eventId: event.id,
-        fullName: dto.fullName.trim(),
-        phone: dto.phone?.trim() || null,
-        email: dto.email?.trim() || null,
+        fullName,
+        phone,
+        email,
         status: dto.status,
         guestCount,
         companionNames: dto.companionNames?.trim() || null,
@@ -386,6 +422,9 @@ export class EventsService {
     event: {
       title: string;
       coupleNames: string;
+      eventDate: Date;
+      venueName: string;
+      venueAddress: string;
       googleSheetId: string | null;
     };
     rsvp: {
@@ -404,6 +443,22 @@ export class EventsService {
     const { event, rsvp } = params;
 
     try {
+      const emailPayload = {
+        eventTitle: event.title,
+        coupleNames: event.coupleNames,
+        eventDate: event.eventDate,
+        venueName: event.venueName,
+        venueAddress: event.venueAddress,
+        fullName: rsvp.fullName,
+        status: rsvp.status,
+        guestCount: rsvp.guestCount,
+        phone: rsvp.phone,
+        email: rsvp.email,
+        companionNames: rsvp.companionNames,
+        dietaryNotes: rsvp.dietaryNotes,
+        messageToCouple: rsvp.messageToCouple,
+      };
+
       const [sheetResult] = await Promise.all([
         this.googleSheetsService.appendRsvpRow({
           googleSheetId: event.googleSheetId,
@@ -417,18 +472,8 @@ export class EventsService {
           dietaryNotes: rsvp.dietaryNotes,
           messageToCouple: rsvp.messageToCouple,
         }),
-        this.mailService.sendRsvpNotification({
-          eventTitle: event.title,
-          coupleNames: event.coupleNames,
-          fullName: rsvp.fullName,
-          status: rsvp.status,
-          guestCount: rsvp.guestCount,
-          phone: rsvp.phone,
-          email: rsvp.email,
-          companionNames: rsvp.companionNames,
-          dietaryNotes: rsvp.dietaryNotes,
-          messageToCouple: rsvp.messageToCouple,
-        }),
+        this.mailService.sendRsvpNotification(emailPayload),
+        this.mailService.sendGuestConfirmation(emailPayload),
       ]);
 
       if (sheetResult.synced || sheetResult.error) {

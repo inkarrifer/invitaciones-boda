@@ -91,6 +91,28 @@ export interface AdminRsvpsResponse {
 
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 const TOKEN_STORAGE_KEY = 'invitaciones_boda_token';
+const RSVP_STORAGE_PREFIX = 'invitaciones_boda_rsvp_';
+
+export function getSavedRsvp(slug: string): CreateRsvpResponse | null {
+  try {
+    const raw = localStorage.getItem(`${RSVP_STORAGE_PREFIX}${slug}`);
+    if (!raw) return null;
+    return JSON.parse(raw) as CreateRsvpResponse;
+  } catch {
+    return null;
+  }
+}
+
+export function saveRsvpLocally(slug: string, response: CreateRsvpResponse) {
+  try {
+    localStorage.setItem(
+      `${RSVP_STORAGE_PREFIX}${slug}`,
+      JSON.stringify(response),
+    );
+  } catch {
+    // Ignorar errores de almacenamiento privado
+  }
+}
 
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_STORAGE_KEY);

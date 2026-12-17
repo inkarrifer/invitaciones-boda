@@ -1,3 +1,4 @@
+import { ConflictException } from '@nestjs/common';
 import { RsvpStatus } from '@prisma/client';
 import { EventsService } from './events.service';
 
@@ -7,6 +8,7 @@ describe('EventsService', () => {
       findFirst: jest.fn(),
     },
     rsvpResponse: {
+      findFirst: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
     },
@@ -18,6 +20,7 @@ describe('EventsService', () => {
 
   const mockMail = {
     sendRsvpNotification: jest.fn(),
+    sendGuestConfirmation: jest.fn(),
   };
 
   const mockStorage = {
@@ -29,6 +32,7 @@ describe('EventsService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockPrisma.rsvpResponse.findFirst.mockResolvedValue(null);
     service = new EventsService(
       mockPrisma as never,
       mockSheets as never,
@@ -44,6 +48,9 @@ describe('EventsService', () => {
       slug: 'boda-civil',
       title: 'Nuestra Boda Civil',
       coupleNames: 'Ana & Luis',
+      eventDate: new Date('2027-01-25T16:00:00-05:00'),
+      venueName: 'Municipalidad',
+      venueAddress: 'Av. Central 100',
       whatsappNumber: '+51 999 888 777',
       googleSheetId: 'sheet-123',
     });
@@ -51,7 +58,7 @@ describe('EventsService', () => {
       id: 'rsvp1',
       fullName: 'Carlos Pérez',
       phone: '999111222',
-      email: null,
+      email: 'carlos@correo.com',
       status: RsvpStatus.CONFIRMED,
       guestCount: 2,
       companionNames: 'María',
@@ -61,11 +68,13 @@ describe('EventsService', () => {
     });
     mockSheets.appendRsvpRow.mockResolvedValue({ synced: true });
     mockMail.sendRsvpNotification.mockResolvedValue(true);
+    mockMail.sendGuestConfirmation.mockResolvedValue(true);
     mockPrisma.rsvpResponse.update.mockResolvedValue({});
 
     const result = await service.createRsvp('boda-civil', {
       fullName: 'Carlos Pérez',
       phone: '999111222',
+      email: 'carlos@correo.com',
       status: RsvpStatus.CONFIRMED,
       guestCount: 2,
       companionNames: 'María',
@@ -79,6 +88,7 @@ describe('EventsService', () => {
     await new Promise((resolve) => setImmediate(resolve));
     expect(mockSheets.appendRsvpRow).toHaveBeenCalledTimes(1);
     expect(mockMail.sendRsvpNotification).toHaveBeenCalledTimes(1);
+    expect(mockMail.sendGuestConfirmation).toHaveBeenCalledTimes(1);
     expect(mockPrisma.rsvpResponse.update).toHaveBeenCalledWith({
       where: { id: 'rsvp1' },
       data: { sheetSynced: true, sheetSyncError: null },
@@ -91,6 +101,9 @@ describe('EventsService', () => {
       slug: 'boda-civil',
       title: 'Nuestra Boda Civil',
       coupleNames: 'Ana & Luis',
+      eventDate: new Date('2027-01-25T16:00:00-05:00'),
+      venueName: 'Municipalidad',
+      venueAddress: 'Av. Central 100',
       whatsappNumber: null,
       googleSheetId: null,
     });
@@ -108,6 +121,7 @@ describe('EventsService', () => {
     });
     mockSheets.appendRsvpRow.mockResolvedValue({ synced: false });
     mockMail.sendRsvpNotification.mockResolvedValue(false);
+    mockMail.sendGuestConfirmation.mockResolvedValue(false);
 
     const result = await service.createRsvp('boda-civil', {
       fullName: 'Lucía Gómez',
@@ -122,5 +136,32 @@ describe('EventsService', () => {
     );
     expect(result.guestCount).toBe(0);
     expect(result.whatsappUrl).toBeNull();
+  });
+
+  it('rejects duplicate RSVP for the same guest name, phone, or email', async () => {
+    mockPrisma.event.findFirst.mockResolvedValue({
+      id: 'ev1',
+      slug: 'boda-civil',
+      title: 'Nuestra Boda Civil',
+      coupleNames: 'Ana & Luis',
+      eventDate: new Date('2027-01-25T16:00:00-05:00'),
+      venueName: 'Municipalidad',
+      venueAddress: 'Av. Central 100',
+      whatsappNumber: null,
+      googleSheetId: null,
+    });
+    mockPrisma.rsvpResponse.findFirst.mockResolvedValue({
+      id: 'rsvp1',
+      fullName: 'Carlos Pérez',
+    });
+
+    await expect(
+      service.createRsvp('boda-civil', {
+        fullName: 'Carlos Pérez',
+        status: RsvpStatus.CONFIRMED,
+        guestCount: 2,
+      }),
+    ).rejects.toThrow(ConflictException);
+    expect(mockPrisma.rsvpResponse.create).not.toHaveBeenCalled();
   });
 });

@@ -18,6 +18,8 @@ import {
   X,
 } from 'lucide-react';
 import {
+  getSavedRsvp,
+  saveRsvpLocally,
   submitRsvp,
   type CreateRsvpResponse,
   type EventPhoto,
@@ -108,7 +110,9 @@ export function RoyalBlueInvitation({
   const [messageToCouple, setMessageToCouple] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<CreateRsvpResponse | null>(null);
+  const [result, setResult] = useState<CreateRsvpResponse | null>(() =>
+    getSavedRsvp(event.slug),
+  );
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -166,6 +170,7 @@ export function RoyalBlueInvitation({
           status === 'CONFIRMED' ? dietaryNotes || undefined : undefined,
         messageToCouple: messageToCouple || undefined,
       });
+      saveRsvpLocally(event.slug, response);
       setResult(response);
     } catch (err) {
       setError(
@@ -532,22 +537,9 @@ export function RoyalBlueInvitation({
                   </div>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setResult(null);
-                    setFullName('');
-                    setPhone('');
-                    setEmail('');
-                    setGuestCount(1);
-                    setCompanionNames('');
-                    setDietaryNotes('');
-                    setMessageToCouple('');
-                  }}
-                  className="cursor-pointer text-xs text-slate-400 underline underline-offset-4 hover:text-slate-600"
-                >
-                  Registrar otra respuesta
-                </button>
+                <p className="text-xs text-slate-400">
+                  Si necesitas modificar algún dato, contáctanos por WhatsApp.
+                </p>
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-4">

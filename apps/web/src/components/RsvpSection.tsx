@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { CheckCircle2, HeartHandshake, MessageCircle, Send } from 'lucide-react';
 import {
+  getSavedRsvp,
+  saveRsvpLocally,
   submitRsvp,
   type CreateRsvpResponse,
   type RsvpStatus,
@@ -23,7 +25,9 @@ export function RsvpSection({ eventSlug }: RsvpSectionProps) {
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<CreateRsvpResponse | null>(null);
+  const [result, setResult] = useState<CreateRsvpResponse | null>(() =>
+    getSavedRsvp(eventSlug),
+  );
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -45,6 +49,7 @@ export function RsvpSection({ eventSlug }: RsvpSectionProps) {
           status === 'CONFIRMED' ? dietaryNotes || undefined : undefined,
         messageToCouple: messageToCouple || undefined,
       });
+      saveRsvpLocally(eventSlug, response);
       setResult(response);
     } catch (err) {
       setError(
@@ -55,18 +60,6 @@ export function RsvpSection({ eventSlug }: RsvpSectionProps) {
     } finally {
       setSubmitting(false);
     }
-  }
-
-  function handleReset() {
-    setResult(null);
-    setFullName('');
-    setPhone('');
-    setEmail('');
-    setGuestCount(1);
-    setCompanionNames('');
-    setDietaryNotes('');
-    setMessageToCouple('');
-    setError(null);
   }
 
   return (
@@ -119,13 +112,9 @@ export function RsvpSection({ eventSlug }: RsvpSectionProps) {
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={handleReset}
-              className="text-xs text-stone-400 underline underline-offset-4 hover:text-stone-600"
-            >
-              Registrar otra respuesta
-            </button>
+            <p className="text-xs text-stone-400">
+              Si necesitas modificar algún dato, contáctanos por WhatsApp.
+            </p>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-5">

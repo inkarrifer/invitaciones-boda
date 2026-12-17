@@ -17,6 +17,8 @@ import {
   X,
 } from 'lucide-react';
 import {
+  getSavedRsvp,
+  saveRsvpLocally,
   submitRsvp,
   type CreateRsvpResponse,
   type EventPhoto,
@@ -114,7 +116,9 @@ export function MidnightInvitation({
   const [messageToCouple, setMessageToCouple] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<CreateRsvpResponse | null>(null);
+  const [result, setResult] = useState<CreateRsvpResponse | null>(() =>
+    getSavedRsvp(event.slug),
+  );
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -161,6 +165,7 @@ export function MidnightInvitation({
           status === 'CONFIRMED' ? dietaryNotes || undefined : undefined,
         messageToCouple: messageToCouple || undefined,
       });
+      saveRsvpLocally(event.slug, response);
       setResult(response);
     } catch (err) {
       setError(
@@ -451,22 +456,9 @@ export function MidnightInvitation({
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={() => {
-                  setResult(null);
-                  setFullName('');
-                  setPhone('');
-                  setEmail('');
-                  setGuestCount(1);
-                  setCompanionNames('');
-                  setDietaryNotes('');
-                  setMessageToCouple('');
-                }}
-                className="cursor-pointer text-xs text-slate-400 underline underline-offset-4 hover:text-slate-200"
-              >
-                Registrar otra respuesta
-              </button>
+              <p className="text-xs text-slate-400">
+                Si necesitas modificar algún dato, contáctanos por WhatsApp.
+              </p>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-5">
@@ -648,11 +640,11 @@ export function MidnightInvitation({
           )}
         </section>
 
-        <footer className="space-y-2 pt-2 text-center text-xs text-slate-500">
-          <p className="font-serif italic text-[#D4AF37]/80">
+        <footer className="space-y-2.5 pt-4 text-center text-xs text-slate-400">
+          <p className="font-serif text-xl italic text-[#E5C158] sm:text-2xl">
             {event.coupleNames}
           </p>
-          <p className="text-[10px] uppercase tracking-[0.22em]">
+          <p className="text-xs uppercase tracking-[0.22em] text-slate-400">
             {formattedDate} · {event.title}
           </p>
           <button

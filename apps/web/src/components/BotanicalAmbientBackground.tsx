@@ -4,7 +4,7 @@ interface Particle {
   x: number;
   y: number;
   size: number;
-  kind: 'petal' | 'leaf' | 'sparkle';
+  kind: 'petal' | 'leaf' | 'sparkle' | 'orb';
   rotation: number;
   rotationSpeed: number;
   flutterPhase: number;
@@ -22,7 +22,7 @@ interface BotanicalAmbientBackgroundProps {
 }
 
 const BOTANICAL_COLORS = ['#A68456', '#727D56', '#C29A6B', '#B8837C'];
-const ROYAL_COLORS = ['#1E466E', '#B5904B', '#3E6C96', '#CFAF6E'];
+const ROYAL_COLORS = ['#1E466E', '#C7A972', '#3B6998', '#D4B67B'];
 
 function drawPetal(
   ctx: CanvasRenderingContext2D,
@@ -75,7 +75,12 @@ function drawSparkle(
   ctx: CanvasRenderingContext2D,
   size: number,
   color: string,
+  withGlow: boolean,
 ) {
+  if (withGlow) {
+    ctx.shadowColor = 'rgba(199, 169, 114, 0.7)';
+    ctx.shadowBlur = 8;
+  }
   ctx.fillStyle = color;
   ctx.beginPath();
   const inner = size * 0.28;
@@ -89,7 +94,7 @@ function drawSparkle(
 
 /**
  * Fondo animado elegante y perceptible para Opción A (pétalos/hojas botánicas)
- * y Opción C (destellos dorados y pétalos azul prusia).
+ * y Opción C (destellos dorados luminosos y pétalos azul prusia con mayor dinamismo).
  */
 export function BotanicalAmbientBackground({
   variant = 'botanical',
@@ -124,41 +129,49 @@ export function BotanicalAmbientBackground({
 
     initSize();
 
-    const palette = variant === 'royal' ? ROYAL_COLORS : BOTANICAL_COLORS;
+    const isRoyal = variant === 'royal';
+    const palette = isRoyal ? ROYAL_COLORS : BOTANICAL_COLORS;
     const count = Math.min(
-      56,
-      Math.max(28, Math.floor((width * height) / 22000)),
+      isRoyal ? 72 : 56,
+      Math.max(isRoyal ? 36 : 28, Math.floor((width * height) / (isRoyal ? 17500 : 22000))),
     );
 
     const particles: Particle[] = Array.from({ length: count }, (_, i) => {
-      const kind: Particle['kind'] =
-        variant === 'royal'
-          ? i % 2 === 0
-            ? 'sparkle'
+      const kind: Particle['kind'] = isRoyal
+        ? i % 3 === 0
+          ? 'sparkle'
+          : i % 3 === 1
+            ? 'orb'
             : 'petal'
-          : i % 3 === 0
-            ? 'leaf'
-            : i % 3 === 1
-              ? 'petal'
-              : 'sparkle';
+        : i % 3 === 0
+          ? 'leaf'
+          : i % 3 === 1
+            ? 'petal'
+            : 'sparkle';
+
+      const risingOrb = isRoyal && kind === 'orb';
 
       return {
         x: Math.random() * width,
         y: Math.random() * height,
         size:
           kind === 'sparkle'
-            ? Math.random() * 5 + 4
-            : Math.random() * 6 + 6.5,
+            ? Math.random() * 5.5 + 4.5
+            : kind === 'orb'
+              ? Math.random() * 3.5 + 2
+              : Math.random() * 6 + 6.5,
         kind,
         rotation: Math.random() * Math.PI * 2,
-        rotationSpeed: (Math.random() - 0.5) * 0.015,
+        rotationSpeed: (Math.random() - 0.5) * (isRoyal ? 0.025 : 0.015),
         flutterPhase: Math.random() * Math.PI * 2,
-        flutterSpeed: Math.random() * 0.025 + 0.012,
-        alpha: Math.random() * 0.28 + 0.34,
-        speedY: Math.random() * 0.38 + 0.18,
-        speedX: (Math.random() - 0.35) * 0.18,
+        flutterSpeed: Math.random() * (isRoyal ? 0.045 : 0.025) + 0.015,
+        alpha: Math.random() * 0.3 + (isRoyal ? 0.38 : 0.34),
+        speedY: risingOrb
+          ? -(Math.random() * 0.55 + 0.28)
+          : Math.random() * (isRoyal ? 0.58 : 0.38) + 0.22,
+        speedX: (Math.random() - 0.35) * (isRoyal ? 0.32 : 0.18),
         swayPhase: Math.random() * Math.PI * 2,
-        swaySpeed: Math.random() * 0.018 + 0.008,
+        swaySpeed: Math.random() * (isRoyal ? 0.028 : 0.018) + 0.01,
         color: palette[i % palette.length],
       };
     });
@@ -172,11 +185,14 @@ export function BotanicalAmbientBackground({
           p.swayPhase += p.swaySpeed;
           p.flutterPhase += p.flutterSpeed;
           p.y += p.speedY;
-          p.x += p.speedX + Math.sin(p.swayPhase) * 0.38;
+          p.x += p.speedX + Math.sin(p.swayPhase) * (isRoyal ? 0.55 : 0.38);
           p.rotation += p.rotationSpeed;
 
-          if (p.y > height + 20) {
+          if (p.speedY > 0 && p.y > height + 20) {
             p.y = -20;
+            p.x = Math.random() * width;
+          } else if (p.speedY < 0 && p.y < -20) {
+            p.y = height + 20;
             p.x = Math.random() * width;
           }
           if (p.x > width + 20) p.x = -20;
@@ -185,22 +201,35 @@ export function BotanicalAmbientBackground({
 
         const flutterScale = reducedMotion
           ? 1
-          : p.kind === 'sparkle'
-            ? 0.72 + 0.28 * Math.sin(p.flutterPhase)
+          : p.kind === 'sparkle' || p.kind === 'orb'
+            ? 0.65 + 0.4 * Math.sin(p.flutterPhase)
             : 0.45 + 0.55 * Math.abs(Math.cos(p.flutterPhase));
 
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.rotation);
-        ctx.scale(flutterScale, p.kind === 'sparkle' ? flutterScale : 1);
-        ctx.globalAlpha = p.alpha;
+        ctx.scale(
+          flutterScale,
+          p.kind === 'sparkle' || p.kind === 'orb' ? flutterScale : 1,
+        );
+        ctx.globalAlpha =
+          p.kind === 'sparkle' && isRoyal && !reducedMotion
+            ? p.alpha * (0.65 + 0.35 * Math.sin(p.flutterPhase))
+            : p.alpha;
 
         if (p.kind === 'petal') {
           drawPetal(ctx, p.size, p.color);
         } else if (p.kind === 'leaf') {
           drawLeaf(ctx, p.size, p.color);
+        } else if (p.kind === 'orb') {
+          ctx.shadowColor = 'rgba(199, 169, 114, 0.75)';
+          ctx.shadowBlur = 10;
+          ctx.fillStyle = '#C7A972';
+          ctx.beginPath();
+          ctx.arc(0, 0, p.size, 0, Math.PI * 2);
+          ctx.fill();
         } else {
-          drawSparkle(ctx, p.size, p.color);
+          drawSparkle(ctx, p.size, p.color, isRoyal);
         }
 
         ctx.restore();

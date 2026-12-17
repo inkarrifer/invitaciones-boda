@@ -190,7 +190,7 @@ export function RoyalBlueInvitation({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.6 }}
-      className="relative min-h-screen overflow-hidden bg-[#EFECE6] px-4 pt-8 pb-16 text-slate-800 sm:px-6 lg:pt-12"
+      className="relative min-h-screen overflow-hidden bg-[#EFECE6] px-4 pt-8 pb-20 text-slate-800 sm:px-6 lg:pt-12"
     >
       <BotanicalAmbientBackground variant="royal" />
 
@@ -200,7 +200,7 @@ export function RoyalBlueInvitation({
           initial={{ opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.65 }}
-          className="grid overflow-hidden rounded-3xl border border-[#D8D1C5] bg-white shadow-lg shadow-slate-300/35 md:grid-cols-12"
+          className="grid overflow-hidden rounded-3xl border border-[#C7A972]/60 bg-white shadow-[0_12px_36px_-10px_rgba(199,169,114,0.34),0_4px_18px_-4px_rgba(30,70,110,0.12)] ring-1 ring-[#C7A972]/20 md:grid-cols-12"
         >
           {/* Columna Izquierda Azul Prusia */}
           <div className="relative flex flex-col items-center justify-between bg-[#1E466E] p-8 text-center text-white md:col-span-5 md:p-10">
@@ -312,7 +312,7 @@ export function RoyalBlueInvitation({
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.2 }}
           transition={{ duration: 0.6 }}
-          className="rounded-3xl bg-[#1E466E] p-7 text-white shadow-lg shadow-slate-300/40 sm:p-10"
+          className="rounded-3xl border border-[#C7A972]/45 bg-[#1E466E] p-7 text-white shadow-[0_14px_38px_-10px_rgba(30,70,110,0.45),0_0_24px_rgba(199,169,114,0.22)] sm:p-10"
         >
           <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
             <div className="flex items-start gap-3.5">
@@ -398,7 +398,7 @@ export function RoyalBlueInvitation({
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             {event.storyText?.trim() && (
               <section
-                className={`rounded-3xl border border-[#D8D1C5] bg-white p-8 shadow-sm ${
+                className={`rounded-3xl border border-[#C7A972]/55 bg-white p-8 shadow-[0_10px_30px_-10px_rgba(199,169,114,0.28)] ring-1 ring-[#C7A972]/15 ${
                   !event.giftInfo?.trim() ? 'md:col-span-2' : ''
                 }`}
               >
@@ -416,7 +416,7 @@ export function RoyalBlueInvitation({
 
             {event.giftInfo?.trim() && (
               <section
-                className={`rounded-3xl border border-[#D8D1C5] bg-white p-8 shadow-sm ${
+                className={`rounded-3xl border border-[#C7A972]/55 bg-white p-8 shadow-[0_10px_30px_-10px_rgba(199,169,114,0.28)] ring-1 ring-[#C7A972]/15 ${
                   !event.storyText?.trim() ? 'md:col-span-2' : ''
                 }`}
               >
@@ -435,7 +435,7 @@ export function RoyalBlueInvitation({
         )}
 
         {event.photos.length > 0 && (
-          <section className="rounded-3xl border border-[#D8D1C5] bg-white p-7 shadow-sm sm:p-9">
+          <section className="rounded-3xl border border-[#C7A972]/55 bg-white p-7 shadow-[0_10px_30px_-10px_rgba(199,169,114,0.28)] ring-1 ring-[#C7A972]/15 sm:p-9">
             <div className="mb-6 flex flex-wrap items-end justify-between gap-2">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#B59457]">
@@ -476,7 +476,7 @@ export function RoyalBlueInvitation({
         {/* Sección de Confirmación (2 columnas en desktop, sin siglas RSVP) */}
         <section
           id="confirmar"
-          className="grid overflow-hidden rounded-3xl border border-[#D8D1C5] bg-white shadow-lg shadow-slate-300/35 md:grid-cols-12"
+          className="grid overflow-hidden rounded-3xl border border-[#C7A972]/60 bg-white shadow-[0_12px_36px_-10px_rgba(199,169,114,0.34),0_4px_18px_-4px_rgba(30,70,110,0.12)] ring-1 ring-[#C7A972]/20 md:grid-cols-12"
         >
           <div className="flex flex-col justify-between bg-[#F7F4EE] p-7 sm:p-10 md:col-span-5">
             <div className="space-y-4">

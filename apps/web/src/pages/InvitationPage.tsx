@@ -11,15 +11,16 @@ import { HeroSection } from '../components/HeroSection';
 import { MidnightInvitation } from '../components/MidnightInvitation';
 import { RoyalBlueInvitation } from '../components/RoyalBlueInvitation';
 import { RsvpSection } from '../components/RsvpSection';
+import { ThemePreviewBar } from '../components/ThemePreviewBar';
 import { fetchEvent, type PublicEvent } from '../lib/api';
-import { getThemePreset } from '../lib/theme';
+import { getThemePreset, type ThemePresetKey } from '../lib/theme';
 
 const DEFAULT_EVENT_SLUG = 'boda-civil';
 
 export function InvitationPage() {
   const { slug } = useParams<{ slug?: string }>();
   const eventSlug = slug || DEFAULT_EVENT_SLUG;
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [event, setEvent] = useState<PublicEvent | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -52,6 +53,14 @@ export function InvitationPage() {
 
   const themeOverride = searchParams.get('theme');
   const activeTheme = getThemePreset(themeOverride || event?.themePreset);
+  const showThemeSwitcher =
+    import.meta.env.VITE_SHOW_THEME_SWITCHER !== 'false';
+
+  function handleSelectTheme(nextTheme: ThemePresetKey) {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('theme', nextTheme);
+    setSearchParams(nextParams, { replace: true });
+  }
 
   if (loading) {
     return (
@@ -104,56 +113,65 @@ export function InvitationPage() {
       : 'light';
 
   return (
-    <AnimatePresence mode="wait">
-      {!envelopeOpened ? (
-        <EnvelopeIntro
-          key="envelope"
-          event={event}
-          variant={envelopeVariant}
-          onOpenComplete={() => setEnvelopeOpened(true)}
+    <>
+      <AnimatePresence mode="wait">
+        {!envelopeOpened ? (
+          <EnvelopeIntro
+            key="envelope"
+            event={event}
+            variant={envelopeVariant}
+            onOpenComplete={() => setEnvelopeOpened(true)}
+          />
+        ) : activeTheme.isDark ? (
+          <MidnightInvitation
+            key="midnight-invitation"
+            event={event}
+            onReplayEnvelope={replayEnvelope}
+          />
+        ) : isRoyal ? (
+          <RoyalBlueInvitation
+            key="royal-invitation"
+            event={event}
+            onReplayEnvelope={replayEnvelope}
+          />
+        ) : (
+          <motion.main
+            key="invitation"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.6 }}
+            className="relative min-h-screen overflow-hidden bg-[#F2ECE1]"
+          >
+            <BotanicalAmbientBackground />
+            <div className="relative z-10">
+              <HeroSection event={event} theme={activeTheme} />
+              <Countdown targetDate={event.eventDate} />
+              <EventDetails event={event} theme={activeTheme} />
+              <GallerySection event={event} theme={activeTheme} />
+              <RsvpSection eventSlug={event.slug} />
+              <footer className="space-y-2 pb-16 text-center text-xs text-stone-500">
+                <p>
+                  {event.coupleNames} · {event.title}
+                </p>
+                <button
+                  type="button"
+                  onClick={replayEnvelope}
+                  className="cursor-pointer underline underline-offset-4 transition hover:text-stone-700"
+                >
+                  Volver a abrir el sobre
+                </button>
+              </footer>
+            </div>
+          </motion.main>
+        )}
+      </AnimatePresence>
+
+      {showThemeSwitcher && (
+        <ThemePreviewBar
+          activeTheme={activeTheme.key}
+          onSelectTheme={handleSelectTheme}
         />
-      ) : activeTheme.isDark ? (
-        <MidnightInvitation
-          key="midnight-invitation"
-          event={event}
-          onReplayEnvelope={replayEnvelope}
-        />
-      ) : isRoyal ? (
-        <RoyalBlueInvitation
-          key="royal-invitation"
-          event={event}
-          onReplayEnvelope={replayEnvelope}
-        />
-      ) : (
-        <motion.main
-          key="invitation"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.6 }}
-          className="relative min-h-screen overflow-hidden bg-[#F2ECE1]"
-        >
-          <BotanicalAmbientBackground />
-          <div className="relative z-10">
-            <HeroSection event={event} theme={activeTheme} />
-            <Countdown targetDate={event.eventDate} />
-            <EventDetails event={event} theme={activeTheme} />
-            <GallerySection event={event} theme={activeTheme} />
-            <RsvpSection eventSlug={event.slug} />
-            <footer className="space-y-2 pb-10 text-center text-xs text-stone-500">
-              <p>
-                {event.coupleNames} · {event.title}
-              </p>
-              <button
-                type="button"
-                onClick={replayEnvelope}
-                className="cursor-pointer underline underline-offset-4 transition hover:text-stone-700"
-              >
-                Volver a abrir el sobre
-              </button>
-            </footer>
-          </div>
-        </motion.main>
       )}
-    </AnimatePresence>
+    </>
   );
 }

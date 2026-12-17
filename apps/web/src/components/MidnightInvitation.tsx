@@ -640,8 +640,8 @@ export function MidnightInvitation({
           )}
         </section>
 
-        <footer className="space-y-2.5 pt-4 text-center text-xs text-slate-400">
-          <p className="font-serif text-xl italic text-[#E5C158] sm:text-2xl">
+        <footer className="space-y-3 pt-6 text-center text-xs text-slate-400">
+          <p className="font-serif text-3xl font-medium text-[#E5C158] sm:text-4xl">
             {event.coupleNames}
           </p>
           <p className="text-xs uppercase tracking-[0.22em] text-slate-400">

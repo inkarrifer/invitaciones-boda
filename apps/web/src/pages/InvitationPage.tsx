@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Heart } from 'lucide-react';
 import { useParams, useSearchParams } from 'react-router-dom';
@@ -6,32 +6,71 @@ import { BotanicalAmbientBackground } from '../components/BotanicalAmbientBackgr
 import { Countdown } from '../components/Countdown';
 import { EnvelopeIntro } from '../components/EnvelopeIntro';
 import { EventDetails } from '../components/EventDetails';
+import { FamilySection } from '../components/FamilySection';
 import { GallerySection } from '../components/GallerySection';
+import { GiftRegistrySection } from '../components/GiftRegistrySection';
 import { HeroSection } from '../components/HeroSection';
 import { MidnightInvitation } from '../components/MidnightInvitation';
+import { MusicPlayer } from '../components/MusicPlayer';
 import { RoyalBlueInvitation } from '../components/RoyalBlueInvitation';
 import { RsvpSection } from '../components/RsvpSection';
 import { ThemePreviewBar } from '../components/ThemePreviewBar';
-import { fetchEvent, type PublicEvent } from '../lib/api';
+import {
+  fetchEvent,
+  fetchInviteByToken,
+  type PublicEvent,
+  type PublicGuestGroup,
+} from '../lib/api';
 import { getThemePreset, type ThemePresetKey } from '../lib/theme';
 
 const DEFAULT_EVENT_SLUG = 'boda-civil';
 
 export function InvitationPage() {
-  const { slug } = useParams<{ slug?: string }>();
+  const { slug, token } = useParams<{ slug?: string; token?: string }>();
   const eventSlug = slug || DEFAULT_EVENT_SLUG;
   const [searchParams, setSearchParams] = useSearchParams();
   const [event, setEvent] = useState<PublicEvent | null>(null);
+  const [guestGroup, setGuestGroup] = useState<PublicGuestGroup | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [envelopeOpened, setEnvelopeOpened] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [isMusicPlaying, setIsMusicPlaying] = useState(false);
+
+  function handleStartMusic() {
+    const audio = audioRef.current;
+    if (!audio || !audio.paused) return;
+    audio
+      .play()
+      .then(() => setIsMusicPlaying(true))
+      .catch(() => setIsMusicPlaying(false));
+  }
 
   useEffect(() => {
     let active = true;
     setLoading(true);
-    fetchEvent(eventSlug)
-      .then((data) => {
-        if (active) setEvent(data);
+    setError(null);
+    setGuestGroup(null);
+
+    const request = token
+      ? fetchInviteByToken(token).then((res) => ({
+          event: res.event,
+          guestGroup: res.guestGroup,
+        }))
+      : fetchEvent(eventSlug).then((data) => ({
+          event: data,
+          guestGroup: null,
+        }));
+
+    request
+      .then((res) => {
+        if (active) {
+          setEvent(res.event);
+          setGuestGroup(res.guestGroup);
+          document.title = res.guestGroup
+            ? `Para ${res.guestGroup.groupName} — ${res.event.coupleNames}`
+            : `${res.event.coupleNames} — ${res.event.title}`;
+        }
       })
       .catch((err) => {
         if (active) {
@@ -49,7 +88,7 @@ export function InvitationPage() {
     return () => {
       active = false;
     };
-  }, [eventSlug]);
+  }, [eventSlug, token]);
 
   const themeOverride = searchParams.get('theme');
   const activeTheme = getThemePreset(themeOverride || event?.themePreset);
@@ -100,6 +139,21 @@ export function InvitationPage() {
     );
   }
 
+  if (event.requiresToken && !guestGroup) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#FAF7F2] px-6 text-center">
+        <div className="max-w-sm space-y-2 rounded-3xl border border-stone-200 bg-white p-8 shadow-sm">
+          <h1 className="font-serif text-2xl text-stone-800">
+            Invitación personal
+          </h1>
+          <p className="text-sm text-stone-500">
+            Este evento requiere abrir el enlace personal que te enviaron los novios por WhatsApp.
+          </p>
+        </div>
+      </main>
+    );
+  }
+
   const replayEnvelope = () => {
     setEnvelopeOpened(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -119,19 +173,23 @@ export function InvitationPage() {
           <EnvelopeIntro
             key="envelope"
             event={event}
+            guestGroup={guestGroup}
             variant={envelopeVariant}
+            onOpenStart={handleStartMusic}
             onOpenComplete={() => setEnvelopeOpened(true)}
           />
         ) : activeTheme.isDark ? (
           <MidnightInvitation
             key="midnight-invitation"
             event={event}
+            guestGroup={guestGroup}
             onReplayEnvelope={replayEnvelope}
           />
         ) : isRoyal ? (
           <RoyalBlueInvitation
             key="royal-invitation"
             event={event}
+            guestGroup={guestGroup}
             onReplayEnvelope={replayEnvelope}
           />
         ) : (
@@ -144,11 +202,30 @@ export function InvitationPage() {
           >
             <BotanicalAmbientBackground />
             <div className="relative z-10">
-              <HeroSection event={event} theme={activeTheme} />
+              <HeroSection
+                event={event}
+                theme={activeTheme}
+                guestGroup={guestGroup}
+              />
               <Countdown targetDate={event.eventDate} />
+              <FamilySection
+                honorees={event.honorees}
+                variant="light"
+                accentTextClass={activeTheme.accentTextClass}
+              />
               <EventDetails event={event} theme={activeTheme} />
               <GallerySection event={event} theme={activeTheme} />
-              <RsvpSection eventSlug={event.slug} />
+              <GiftRegistrySection
+                event={event}
+                guestGroup={guestGroup}
+                variant="light"
+                accentTextClass={activeTheme.accentTextClass}
+              />
+              <RsvpSection
+                eventSlug={event.slug}
+                guestGroup={guestGroup}
+                requiresToken={event.requiresToken}
+              />
               <footer className="space-y-2 pb-16 text-center text-xs text-stone-500">
                 <p>
                   {event.coupleNames} · {event.title}
@@ -165,6 +242,19 @@ export function InvitationPage() {
           </motion.main>
         )}
       </AnimatePresence>
+
+      {event.backgroundMusicUrl && (
+        <MusicPlayer
+          audioRef={audioRef}
+          src={event.backgroundMusicUrl}
+          title={event.backgroundMusicTitle}
+          isPlaying={isMusicPlaying}
+          onPlayingChange={setIsMusicPlaying}
+          variant={
+            activeTheme.isDark ? 'midnight' : isRoyal ? 'royal' : 'light'
+          }
+        />
+      )}
 
       {showThemeSwitcher && (
         <ThemePreviewBar

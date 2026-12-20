@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { EventType, UserRole } from '@prisma/client';
+import { EventType, HonoreeRole, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -52,6 +52,12 @@ export class BootstrapService implements OnModuleInit {
     const eventCount = await this.prisma.event.count();
     if (eventCount > 0) return;
 
+    const registry = await this.prisma.giftRegistry.create({
+      data: {
+        name: 'Nuestra Mesa de Regalos',
+      },
+    });
+
     await this.prisma.event.create({
       data: {
         slug: 'boda-civil',
@@ -65,8 +71,43 @@ export class BootstrapService implements OnModuleInit {
         venueAddress: 'Por definir',
         dressCode: 'Formal / Elegante',
         themePreset: 'champagne',
+        giftRegistryId: registry.id,
         requiresToken: false,
         isActive: true,
+        honorees: {
+          create: [
+            {
+              role: HonoreeRole.BRIDE_PARENT,
+              fullName: 'Yeni Maldonado',
+              sortOrder: 0,
+            },
+            {
+              role: HonoreeRole.BRIDE_PARENT,
+              fullName: 'Francisco Chipana',
+              sortOrder: 1,
+            },
+            {
+              role: HonoreeRole.GROOM_PARENT,
+              fullName: 'Zarita Madilene Melo',
+              sortOrder: 0,
+            },
+            {
+              role: HonoreeRole.GROOM_PARENT,
+              fullName: 'Cesar Javier Mejía',
+              sortOrder: 1,
+            },
+            {
+              role: HonoreeRole.WITNESS,
+              fullName: 'Noelia Pérez',
+              sortOrder: 0,
+            },
+            {
+              role: HonoreeRole.WITNESS,
+              fullName: 'Elice Fernández',
+              sortOrder: 1,
+            },
+          ],
+        },
       },
     });
 

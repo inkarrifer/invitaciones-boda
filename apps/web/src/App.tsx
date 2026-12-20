@@ -8,6 +8,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<InvitationPage />} />
         <Route path="/e/:slug" element={<InvitationPage />} />
+        <Route path="/i/:token" element={<InvitationPage />} />
         <Route path="/admin" element={<AdminPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

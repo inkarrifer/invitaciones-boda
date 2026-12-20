@@ -24,6 +24,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3001
 ENV UPLOAD_DIR=/app/uploads
+ENV PRIVATE_UPLOAD_DIR=/app/private-uploads
 
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates wget \
   && rm -rf /var/lib/apt/lists/*
@@ -38,7 +39,7 @@ COPY --from=builder /app/apps/api/docker-entrypoint.sh ./apps/api/docker-entrypo
 
 RUN sed -i 's/\r$//' ./apps/api/docker-entrypoint.sh \
   && chmod +x ./apps/api/docker-entrypoint.sh \
-  && mkdir -p /app/uploads
+  && mkdir -p /app/uploads /app/private-uploads
 
 EXPOSE 3001
 

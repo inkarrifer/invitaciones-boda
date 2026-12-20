@@ -67,10 +67,79 @@ Dividido en dos sub-slices para mantener verificaciones limpias:
 
 ---
 
+## Fase 1.5 — Familia, Testigos y Mesa de Regalos *(Transversal Civil y Religiosa)*
+
+### Slice 6A · Familia, Testigos, Padrinos y Selector Multi-evento (`db + api + web`)
+- **Objetivo:** Incorporar padres de los novios, testigos y padrinos editables desde `/admin` y habilitar gestión multi-evento (`boda-civil` y futura `boda-religiosa`).
+- **Entregables:**
+  - Migración Prisma agregando `HonoreeRole` y `EventHonoree`.
+  - Carga inicial idempotente de los 6 nombres reales (sin sobrescribir ediciones posteriores):
+    - Padres de la novia: `Yeni Maldonado`, `Francisco Chipana`
+    - Padres del novio: `Zarita Madilene Melo`, `Cesar Javier Mejía`
+    - Testigos: `Noelia Pérez`, `Elice Fernández`
+  - Endpoints actualizados (`GET /api/events/:slug`, `GET/PATCH /api/admin/events/:slug`) con sincronización transaccional de `honorees`.
+  - Selector de evento en `/admin` (reemplaza `DEFAULT_SLUG = 'boda-civil'` fijo) y editor de homenajeados (agregar, editar, reordenar, etiqueta opcional para padrinos) en `EventSettingsTab.tsx`.
+  - Componente compartido `<FamilySection variant="light | midnight | royal" />` integrado en las 3 vistas (Opciones A, B y C).
+- **Criterio de verificación:** Migración aplicada en local, `typecheck`, tests, build y prueba visual en las 3 plantillas + `/admin`.
+
+### Slice 6B · Mesa de Regalos, Comprobantes Privados y Pagos Manuales (`db + api + web`)
+- **Objetivo:** Permitir administrar la lista de regalos y recibir abonos por **Yape, Plin y Transferencia** con validación manual en `/admin`.
+- **Entregables:**
+  - Migración Prisma agregando `GiftRegistry`, `GiftItem`, `GiftPaymentMethod`, `GiftContribution` y sus enums, más `Event.giftRegistryId` (1 mesa compartida por defecto con filtro `visibleIn`: `ALL | CIVIL | RELIGIOUS`).
+  - `StorageService` extendido con almacenamiento privado (`PRIVATE_UPLOAD_DIR` / prefijo privado en R2) para comprobantes de pago, accesibles únicamente vía `GET /api/admin/gifts/contributions/:id/receipt` protegido con JWT.
+  - Rate limiting (`@nestjs/throttler`) en endpoints públicos de abonos/subida de comprobantes.
+  - Reglas de negocio en servidor: montos en `Decimal(10,2)`, aportes parciales configurables (`allowPartial`, `minContribution`, `allowOverfund`), *Lluvia de sobres* (`isFreeAmount`), reserva temporal anti-doble compra (`reservationTtlHours`) para regalos únicos y progreso público calculado solo sobre `APPROVED`.
+  - Componente `<GiftRegistrySection variant="light | midnight | royal" />` en las 3 vistas: filtros por categoría, datos bancarios ocultos hasta abrir el modal, **copiar número/CCI en 1 toque**, **botón Descargar QR**, soporte de cuenta `USD`, subida opcional de comprobante/nº de operación y botón `wa.me` prellenado.
+  - Pestaña **Mesa de Regalos** en `/admin` con 3 sub-vistas: **Regalos**, **Métodos de pago** (incluye interruptor de pausa/cierre) y **Abonos y comprobantes** (KPIs por método/evento, vista segura de voucher y **Aprobar / Rechazar** con auditoría `reviewedById`/`reviewedAt`/`reviewNotes`).
+- **Criterio de verificación:** Flujo end-to-end en local (alta de regalo/QR, abono manual móvil, comprobante bloqueado sin JWT, aprobación en `/admin`, actualización de barra de progreso y bloqueo temporal en regalo único).
+
+### Slice 6C · Pasarela de Pagos con Tarjeta — Mercado Pago Checkout Pro (`api + web`)
+- **Objetivo:** Habilitar pagos automáticos con tarjeta delegando la captura a Mercado Pago Checkout Pro detrás de `PaymentGatewayService` (preparado para futura opción **Checkout Bricks**).
+- **Entregables:**
+  - Interfaz `PaymentGatewayService` (`createCheckout`, `handleWebhook`, `getPaymentStatus`) + `MercadoPagoProProvider` (credenciales en `.env` del servidor, cuenta oficial de los novios).
+  - `POST /api/events/:slug/gifts/:giftId/checkout` (valida monto en servidor, crea `GiftContribution` en `INITIATED`, devuelve `init_point`).
+  - `POST /api/webhooks/mercadopago` con verificación de firma HMAC, consulta de estado real a MP e idempotencia (`gatewayPaymentId @unique` en transacción Prisma).
+  - Estados claros en frontend (`APPROVED`, `PENDING_VERIFICATION` / `in_process`, `REJECTED` / `CANCELLED`) y navegación directa compatible con WebView de WhatsApp.
+- **Criterio de verificación:** Pruebas en sandbox de Mercado Pago (aprobado, pendiente, rechazado y reenvío idempotente de webhook) + prueba real en navegador embebido de WhatsApp (Android/iOS).
+
+### Slice 6D · Notificaciones, Reportes, Open Graph y Hardening (`api + web + ops`)
+- **Objetivo:** Completar operación, comunicación con invitados y seguridad de producción antes del despliegue final.
+- **Entregables:**
+  - Notificaciones no bloqueantes: correo a novios/admin al recibir un abono, correo automático de agradecimiento al invitado al pasar a `APPROVED` y espejo opcional en Google Sheets (pestaña `Regalos`).
+  - Exportación CSV de abonos desde `/admin` (filtrable por evento, estado y método).
+  - Etiquetas **Open Graph** (`og:title`, `og:description`, `og:image`) para previsualización elegante en WhatsApp.
+  - Checklist de producción en `docs/05-DESPLIEGUE-COOLIFY-GHCR.md`: `VITE_SHOW_THEME_SWITCHER=false`, backups diarios automáticos (PostgreSQL + `uploads_data` / `private-uploads` o R2 privado), límites diarios de Yape/Plin y revisión de plazos de liberación en Mercado Pago.
+- **Criterio de verificación:** Correos no bloqueantes verificados, CSV descargable, preview de WhatsApp correcta y checklist de Coolify listo.
+
+### Slice 6E · Foto del Lugar y Música de Fondo (`db + api + web`)
+- **Objetivo:** Permitir subir desde `/admin` la foto referencial del local/ceremonia y un archivo de audio como música de fondo de la invitación.
+- **Entregables:**
+  - Migración Prisma agregando en `Event`: `venueImageUrl`, `venueStorageKey`, `backgroundMusicUrl`, `backgroundMusicStorageKey` y `backgroundMusicTitle`.
+  - Extensión de `StorageService` con `uploadAudio` (MP3, M4A, OGG, WAV hasta 15 MB) y ajuste `client_max_body_size 20M` en `apps/web/nginx.conf`.
+  - Endpoints admin `POST/DELETE /api/admin/events/:slug/venue-image` y `POST/DELETE /api/admin/events/:slug/music`.
+  - Sección **Foto del Lugar** y **Música de Fondo** en `/admin → Fotos y Audio`.
+  - Foto del local integrada en las 3 vistas (Opciones A, B y C) y componente flotante `<MusicPlayer />` persistente que inicia al abrir el sobre (compatible con políticas de autoplay en móvil/WhatsApp).
+- **Criterio de verificación:** Migración aplicada en local, subida/eliminación de foto del local y audio verificadas, `typecheck`, tests y `build` verdes.
+
+---
+
 ## Fase 2 — Boda Religiosa (marzo / abril)
 
-### Slice 7 · Invitaciones Personalizadas por Token y Cupos
-- Rutas `/i/:token` que muestran el nombre del grupo familiar y validan `maxGuests` desde `GuestGroup`.
+### Slice 7 · Invitaciones Personalizadas por Token y Cupos *(Adelantado para Civil y Religiosa — Flexible / Estricto)*
+Reutiliza `GuestGroup`, `Event.requiresToken` y `RsvpResponse.guestGroupId` ya presentes en la BD (sin migraciones nuevas ni QR obligatorio en boda civil):
+
+#### Slice 7A · API de Invitados Personalizados y Tokens Flexibles (`api`)
+- `GET /api/invites/:token` devuelve evento + datos públicos de `GuestGroup` (`groupName`, `maxGuests`, estado de respuesta).
+- `POST /api/events/:slug/rsvp` acepta `inviteToken?`: vincula `guestGroupId`, evita doble respuesta del mismo grupo y **solo exige token / tope `maxGuests`** cuando `Event.requiresToken = true` (modo estricto para Boda Religiosa; modo flexible visual en Boda Civil).
+- Toggle `requiresToken` habilitado en `PATCH /api/admin/events/:slug`.
+- CRUD admin en `/api/admin/events/:slug/guests` y `/api/admin/guests/:id` (+ regeneración de token).
+
+#### Slice 7B · UI `/i/:token`, Saludo Personalizado y Pestaña Invitados en `/admin` (`web`)
+- Ruta `/i/:token` reutilizando `InvitationPage.tsx`.
+- Saludo *"Para: {groupName}"* en el sobre cerrado (`EnvelopeIntro`) y portada de las 3 vistas (Opciones A, B y C).
+- Prellenado de nombre en formulario de confirmación (y sugerencia/límite de `maxGuests` según `requiresToken`) y en el modal de regalos.
+- Switch *"Exigir enlace personal y cupo estricto"* en `EventSettingsTab.tsx`.
+- Nueva pestaña **Invitados** en `/admin`: crear/editar familias o invitados, ver estado (*Pendiente / Confirmó / No asiste*), **copiar enlace `/i/:token`** y botón **Enviar por WhatsApp** (`wa.me`).
 
 ### Slice 8 · Generación de Pase QR (Token seguro + Tarjeta PNG/PDF)
 - Generación de `qrToken` al confirmar asistencia y descarga inmediata del pase en web.

@@ -1,5 +1,196 @@
 export type RsvpStatus = 'CONFIRMED' | 'DECLINED';
 export type UserRole = 'ADMIN' | 'COUPLE';
+export type HonoreeRole =
+  | 'BRIDE_PARENT'
+  | 'GROOM_PARENT'
+  | 'WITNESS'
+  | 'GODPARENT';
+export type CurrencyCode = 'PEN' | 'USD';
+export type GiftVisibility = 'ALL' | 'CIVIL' | 'RELIGIOUS';
+export type PaymentMethodType =
+  | 'YAPE'
+  | 'PLIN'
+  | 'BANK_TRANSFER'
+  | 'CARD_GATEWAY';
+export type ContributionStatus =
+  | 'INITIATED'
+  | 'PENDING_VERIFICATION'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'CANCELLED';
+
+export interface GiftRegistryPublic {
+  name: string;
+  defaultCurrency: CurrencyCode;
+  acceptingContributions: boolean;
+  closesAt: string | null;
+  isOpen: boolean;
+}
+
+export interface PublicGiftItem {
+  id: string;
+  title: string;
+  description: string | null;
+  category: string | null;
+  price: number;
+  currency: CurrencyCode;
+  imageUrl: string | null;
+  allowPartial: boolean;
+  minContribution: number | null;
+  allowOverfund: boolean;
+  isFreeAmount: boolean;
+  sortOrder: number;
+  raisedAmount: number;
+  remainingAmount: number;
+  isGoalReached: boolean;
+  isReserved: boolean;
+}
+
+export interface PublicGiftsResponse {
+  registry: GiftRegistryPublic | null;
+  items: PublicGiftItem[];
+  hasPaymentMethods: boolean;
+}
+
+export interface GiftPaymentMethodPublic {
+  id: string;
+  type: PaymentMethodType;
+  label: string;
+  currency: CurrencyCode | null;
+  phoneNumber: string | null;
+  accountHolder: string | null;
+  bankName: string | null;
+  accountNumber: string | null;
+  cci: string | null;
+  qrImageUrl: string | null;
+  provider: string | null;
+  instructions: string | null;
+}
+
+export interface CreateContributionResponse {
+  id: string;
+  giftTitle: string;
+  amount: number;
+  currency: CurrencyCode;
+  methodLabel: string;
+  status: ContributionStatus;
+  hasReceipt: boolean;
+  whatsappUrl: string | null;
+  createdAt: string;
+}
+
+export interface AdminGiftItem extends PublicGiftItem {
+  registryId: string;
+  visibleIn: GiftVisibility;
+  isActive: boolean;
+  pendingAmount: number;
+  approvedCount: number;
+  pendingCount: number;
+}
+
+export interface AdminGiftPaymentMethod extends GiftPaymentMethodPublic {
+  registryId: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export type PaymentProvider = 'MERCADOPAGO_PRO' | 'MERCADOPAGO_BRICKS';
+
+export interface GatewayConfigStatus {
+  provider: PaymentProvider;
+  configured: boolean;
+  sandbox: boolean;
+  accessTokenConfigured: boolean;
+  publicKeyConfigured: boolean;
+  webhookSecretConfigured: boolean;
+  publicWebUrlConfigured: boolean;
+  missingEnvVars: string[];
+  webhookPath: string;
+}
+
+export interface CreateCheckoutResponse {
+  contributionId: string;
+  provider: PaymentProvider;
+  checkoutUrl: string;
+  sandbox: boolean;
+}
+
+export interface PublicContributionStatusResponse {
+  id: string;
+  status: ContributionStatus;
+  methodType: PaymentMethodType;
+  amount: number;
+  currency: CurrencyCode;
+  gatewayStatus: string | null;
+  paidAt: string | null;
+  giftTitle: string;
+}
+
+export interface AdminGiftRegistryResponse {
+  registry: {
+    id: string;
+    name: string;
+    defaultCurrency: CurrencyCode;
+    acceptingContributions: boolean;
+    closesAt: string | null;
+    reservationTtlHours: number;
+    isActive: boolean;
+    isOpen: boolean;
+    linkedEvents: { slug: string; title: string; type: 'CIVIL' | 'RELIGIOUS' }[];
+  };
+  gatewayConfigured: boolean;
+  gatewayStatus?: GatewayConfigStatus;
+  items: AdminGiftItem[];
+  paymentMethods: AdminGiftPaymentMethod[];
+}
+
+export interface AdminContributionItem {
+  id: string;
+  giftItemId: string;
+  methodType: PaymentMethodType;
+  guestName: string;
+  guestEmail: string | null;
+  guestPhone: string | null;
+  message: string | null;
+  amount: number;
+  currency: CurrencyCode;
+  status: ContributionStatus;
+  operationCode: string | null;
+  hasReceipt: boolean;
+  reviewedAt: string | null;
+  reviewNotes: string | null;
+  gatewayProvider: string | null;
+  gatewayStatus: string | null;
+  paidAt: string | null;
+  expiresAt: string | null;
+  createdAt: string;
+  giftItem: { title: string; isFreeAmount: boolean };
+  event: { slug: string; title: string; type: 'CIVIL' | 'RELIGIOUS' };
+  paymentMethod: { label: string } | null;
+  reviewedBy: { id: string; name: string; email: string } | null;
+}
+
+export interface AdminContributionsResponse {
+  summary: {
+    totalCount: number;
+    approvedCount: number;
+    pendingCount: number;
+    rejectedCount: number;
+    approvedTotals: { PEN: number; USD: number };
+    pendingTotals: { PEN: number; USD: number };
+    byEvent: Record<string, number>;
+    byMethod: Record<string, number>;
+  };
+  contributions: AdminContributionItem[];
+}
+
+export interface EventHonoree {
+  id?: string;
+  role: HonoreeRole;
+  fullName: string;
+  label?: string | null;
+  sortOrder?: number;
+}
 
 export interface EventPhoto {
   id: string;
@@ -22,9 +213,84 @@ export interface PublicEvent {
   mapUrl: string | null;
   dressCode: string | null;
   coverImageUrl: string | null;
+  venueImageUrl: string | null;
+  backgroundMusicUrl: string | null;
+  backgroundMusicTitle: string | null;
   themePreset: string;
   requiresToken: boolean;
   photos: EventPhoto[];
+  honorees: EventHonoree[];
+}
+
+export interface AdminEventSummary {
+  id: string;
+  slug: string;
+  type: 'CIVIL' | 'RELIGIOUS';
+  title: string;
+  coupleNames: string;
+  eventDate: string;
+  isActive: boolean;
+  _count: {
+    responses: number;
+    photos: number;
+  };
+}
+
+export interface PublicGuestGroup {
+  id: string;
+  inviteToken: string;
+  groupName: string;
+  maxGuests: number;
+  tableNumber: string | null;
+  alreadyResponded: boolean;
+  existingRsvp: {
+    id: string;
+    fullName: string;
+    status: RsvpStatus;
+    guestCount: number;
+    createdAt: string;
+  } | null;
+}
+
+export interface PublicInviteResponse {
+  event: PublicEvent;
+  guestGroup: PublicGuestGroup;
+}
+
+export interface AdminGuestGroupItem {
+  id: string;
+  inviteToken: string;
+  invitePath: string;
+  groupName: string;
+  phone: string | null;
+  maxGuests: number;
+  tableNumber: string | null;
+  createdAt: string;
+  latestRsvp: {
+    id: string;
+    fullName: string;
+    status: RsvpStatus;
+    guestCount: number;
+    createdAt: string;
+  } | null;
+}
+
+export interface AdminGuestsResponse {
+  event: {
+    slug: string;
+    title: string;
+    coupleNames: string;
+    requiresToken: boolean;
+  };
+  summary: {
+    totalGroups: number;
+    confirmedGroups: number;
+    declinedGroups: number;
+    pendingGroups: number;
+    totalAllocatedSeats: number;
+    totalConfirmedSeats: number;
+  };
+  guests: AdminGuestGroupItem[];
 }
 
 export interface AdminEvent extends PublicEvent {
@@ -43,6 +309,7 @@ export interface CreateRsvpPayload {
   companionNames?: string;
   dietaryNotes?: string;
   messageToCouple?: string;
+  inviteToken?: string;
 }
 
 export interface CreateRsvpResponse {
@@ -77,6 +344,10 @@ export interface AdminRsvpItem {
   sheetSynced: boolean;
   sheetSyncError: string | null;
   createdAt: string;
+  guestGroup?: {
+    id: string;
+    groupName: string;
+  } | null;
 }
 
 export interface AdminRsvpsResponse {
@@ -149,6 +420,23 @@ export async function fetchEvent(slug: string): Promise<PublicEvent> {
   return res.json();
 }
 
+export async function fetchInviteByToken(
+  token: string,
+): Promise<PublicInviteResponse> {
+  const res = await fetch(
+    `${API_BASE}/api/invites/${encodeURIComponent(token)}`,
+  );
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorMessage(
+        res,
+        'El enlace de invitación no es válido o ya no está disponible.',
+      ),
+    );
+  }
+  return res.json();
+}
+
 export async function submitRsvp(
   slug: string,
   payload: CreateRsvpPayload,
@@ -197,6 +485,16 @@ export async function fetchMe(): Promise<AuthUser> {
   return res.json();
 }
 
+export async function fetchAdminEvents(): Promise<AdminEventSummary[]> {
+  const res = await fetch(`${API_BASE}/api/admin/events`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Error cargando eventos'));
+  }
+  return res.json();
+}
+
 export async function fetchAdminEvent(slug: string): Promise<AdminEvent> {
   const res = await fetch(
     `${API_BASE}/api/admin/events/${encodeURIComponent(slug)}`,
@@ -224,7 +522,9 @@ export async function updateAdminEvent(
     themePreset: string;
     whatsappNumber: string | null;
     googleSheetId: string | null;
+    requiresToken: boolean;
     isActive: boolean;
+    honorees: { role: HonoreeRole; fullName: string; label?: string | null }[];
   }>,
 ): Promise<AdminEvent> {
   const res = await fetch(
@@ -274,6 +574,86 @@ export async function deleteCoverPhoto(slug: string): Promise<void> {
   }
 }
 
+export async function uploadVenueImage(
+  slug: string,
+  file: File,
+): Promise<{ slug: string; venueImageUrl: string }> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await fetch(
+    `${API_BASE}/api/admin/events/${encodeURIComponent(slug)}/venue-image`,
+    {
+      method: 'POST',
+      headers: authHeaders(),
+      body: formData,
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorMessage(res, 'Error subiendo foto del lugar'),
+    );
+  }
+  return res.json();
+}
+
+export async function deleteVenueImage(slug: string): Promise<void> {
+  const res = await fetch(
+    `${API_BASE}/api/admin/events/${encodeURIComponent(slug)}/venue-image`,
+    {
+      method: 'DELETE',
+      headers: authHeaders(),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorMessage(res, 'Error eliminando foto del lugar'),
+    );
+  }
+}
+
+export async function uploadBackgroundMusic(
+  slug: string,
+  file: File,
+  title?: string,
+): Promise<{
+  slug: string;
+  backgroundMusicUrl: string;
+  backgroundMusicTitle: string | null;
+}> {
+  const formData = new FormData();
+  formData.append('file', file);
+  if (title) formData.append('title', title);
+  const res = await fetch(
+    `${API_BASE}/api/admin/events/${encodeURIComponent(slug)}/music`,
+    {
+      method: 'POST',
+      headers: authHeaders(),
+      body: formData,
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorMessage(res, 'Error subiendo música de fondo'),
+    );
+  }
+  return res.json();
+}
+
+export async function deleteBackgroundMusic(slug: string): Promise<void> {
+  const res = await fetch(
+    `${API_BASE}/api/admin/events/${encodeURIComponent(slug)}/music`,
+    {
+      method: 'DELETE',
+      headers: authHeaders(),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorMessage(res, 'Error eliminando música de fondo'),
+    );
+  }
+}
+
 export async function uploadGalleryPhoto(
   slug: string,
   file: File,
@@ -320,6 +700,21 @@ export async function fetchAdminRsvps(
     throw new Error(await parseErrorMessage(res, 'Error cargando RSVPs'));
   }
   return res.json();
+}
+
+export async function deleteAdminRsvp(rsvpId: string): Promise<void> {
+  const res = await fetch(
+    `${API_BASE}/api/admin/events/rsvps/${encodeURIComponent(rsvpId)}`,
+    {
+      method: 'DELETE',
+      headers: authHeaders(),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorMessage(res, 'Error eliminando confirmación'),
+    );
+  }
 }
 
 export async function fetchUsers(): Promise<AuthUser[]> {
@@ -372,4 +767,597 @@ export async function updateUser(
     );
   }
   return res.json();
+}
+
+// ============================================================
+// Mesa de Regalos — API Pública y Admin
+// ============================================================
+
+export function formatMoney(amount: number, currency: CurrencyCode = 'PEN'): string {
+  const symbol = currency === 'USD' ? 'US$' : 'S/';
+  const hasDecimals = Math.abs(amount % 1) > 0.001;
+  return `${symbol} ${amount.toLocaleString('es-PE', {
+    minimumFractionDigits: hasDecimals ? 2 : 0,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+export async function fetchPublicGifts(
+  slug: string,
+): Promise<PublicGiftsResponse> {
+  const res = await fetch(
+    `${API_BASE}/api/events/${encodeURIComponent(slug)}/gifts`,
+  );
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorMessage(res, 'No se pudo cargar la mesa de regalos.'),
+    );
+  }
+  return res.json();
+}
+
+export async function fetchPublicPaymentMethods(
+  slug: string,
+): Promise<GiftPaymentMethodPublic[]> {
+  const res = await fetch(
+    `${API_BASE}/api/events/${encodeURIComponent(slug)}/gifts/payment-methods`,
+  );
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorMessage(
+        res,
+        'No se pudieron cargar los métodos de pago.',
+      ),
+    );
+  }
+  return res.json();
+}
+
+export async function submitGiftContribution(
+  slug: string,
+  giftId: string,
+  payload: {
+    paymentMethodId: string;
+    guestName: string;
+    guestEmail?: string;
+    guestPhone?: string;
+    message?: string;
+    amount: string;
+    currency?: CurrencyCode;
+    operationCode?: string;
+    receiptFile?: File | null;
+  },
+): Promise<CreateContributionResponse> {
+  const formData = new FormData();
+  formData.append('paymentMethodId', payload.paymentMethodId);
+  formData.append('guestName', payload.guestName);
+  formData.append('amount', payload.amount);
+  if (payload.guestEmail) formData.append('guestEmail', payload.guestEmail);
+  if (payload.guestPhone) formData.append('guestPhone', payload.guestPhone);
+  if (payload.message) formData.append('message', payload.message);
+  if (payload.currency) formData.append('currency', payload.currency);
+  if (payload.operationCode) {
+    formData.append('operationCode', payload.operationCode);
+  }
+  if (payload.receiptFile) formData.append('receipt', payload.receiptFile);
+
+  const res = await fetch(
+    `${API_BASE}/api/events/${encodeURIComponent(slug)}/gifts/${encodeURIComponent(giftId)}/contributions`,
+    { method: 'POST', body: formData },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorMessage(res, 'No se pudo registrar tu aporte.'),
+    );
+  }
+  return res.json();
+}
+
+export async function fetchAdminGiftRegistry(
+  slug: string,
+): Promise<AdminGiftRegistryResponse> {
+  const res = await fetch(
+    `${API_BASE}/api/admin/events/${encodeURIComponent(slug)}/gifts`,
+    { headers: authHeaders() },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorMessage(res, 'Error cargando mesa de regalos'),
+    );
+  }
+  return res.json();
+}
+
+export async function updateAdminGiftRegistry(
+  slug: string,
+  payload: Partial<{
+    name: string;
+    defaultCurrency: CurrencyCode;
+    acceptingContributions: boolean;
+    closesAt: string | null;
+    reservationTtlHours: number;
+    isActive: boolean;
+  }>,
+) {
+  const res = await fetch(
+    `${API_BASE}/api/admin/events/${encodeURIComponent(slug)}/gifts/registry`,
+    {
+      method: 'PATCH',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorMessage(res, 'Error actualizando configuración'),
+    );
+  }
+  return res.json();
+}
+
+export async function createAdminGiftItem(
+  slug: string,
+  payload: {
+    title: string;
+    description?: string | null;
+    category?: string | null;
+    price: string;
+    currency: CurrencyCode;
+    visibleIn: GiftVisibility;
+    allowPartial: boolean;
+    minContribution?: string | null;
+    allowOverfund: boolean;
+    isFreeAmount: boolean;
+    sortOrder?: number;
+    isActive?: boolean;
+  },
+) {
+  const res = await fetch(
+    `${API_BASE}/api/admin/events/${encodeURIComponent(slug)}/gifts/items`,
+    {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Error creando regalo'));
+  }
+  return res.json();
+}
+
+export async function updateAdminGiftItem(
+  id: string,
+  payload: Partial<{
+    title: string;
+    description: string | null;
+    category: string | null;
+    price: string;
+    currency: CurrencyCode;
+    visibleIn: GiftVisibility;
+    allowPartial: boolean;
+    minContribution: string | null;
+    allowOverfund: boolean;
+    isFreeAmount: boolean;
+    sortOrder: number;
+    isActive: boolean;
+  }>,
+) {
+  const res = await fetch(
+    `${API_BASE}/api/admin/gifts/items/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Error actualizando regalo'));
+  }
+  return res.json();
+}
+
+export async function deleteAdminGiftItem(id: string): Promise<void> {
+  const res = await fetch(
+    `${API_BASE}/api/admin/gifts/items/${encodeURIComponent(id)}`,
+    { method: 'DELETE', headers: authHeaders() },
+  );
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Error eliminando regalo'));
+  }
+}
+
+export async function uploadAdminGiftItemImage(
+  id: string,
+  file: File,
+): Promise<{ id: string; imageUrl: string }> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await fetch(
+    `${API_BASE}/api/admin/gifts/items/${encodeURIComponent(id)}/image`,
+    { method: 'POST', headers: authHeaders(), body: formData },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorMessage(res, 'Error subiendo imagen del regalo'),
+    );
+  }
+  return res.json();
+}
+
+export async function deleteAdminGiftItemImage(id: string): Promise<void> {
+  const res = await fetch(
+    `${API_BASE}/api/admin/gifts/items/${encodeURIComponent(id)}/image`,
+    { method: 'DELETE', headers: authHeaders() },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorMessage(res, 'Error eliminando imagen del regalo'),
+    );
+  }
+}
+
+export async function createCardCheckout(
+  slug: string,
+  giftId: string,
+  payload: {
+    paymentMethodId?: string;
+    guestName: string;
+    guestEmail?: string;
+    guestPhone?: string;
+    message?: string;
+    amount: string;
+  },
+): Promise<CreateCheckoutResponse> {
+  const res = await fetch(
+    `${API_BASE}/api/events/${encodeURIComponent(slug)}/gifts/${encodeURIComponent(giftId)}/checkout`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorMessage(
+        res,
+        'No se pudo iniciar el pago con tarjeta. Intenta nuevamente.',
+      ),
+    );
+  }
+  return res.json();
+}
+
+export async function fetchPublicContributionStatus(
+  slug: string,
+  contributionId: string,
+): Promise<PublicContributionStatusResponse> {
+  const res = await fetch(
+    `${API_BASE}/api/events/${encodeURIComponent(slug)}/gifts/contributions/${encodeURIComponent(contributionId)}/status`,
+  );
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorMessage(res, 'No se pudo consultar el estado del pago.'),
+    );
+  }
+  return res.json();
+}
+
+export async function createAdminPaymentMethod(
+  slug: string,
+  payload: {
+    type: PaymentMethodType;
+    label: string;
+    currency?: CurrencyCode | null;
+    phoneNumber?: string | null;
+    accountHolder?: string | null;
+    bankName?: string | null;
+    accountNumber?: string | null;
+    cci?: string | null;
+    provider?: PaymentProvider | null;
+    instructions?: string | null;
+    isActive?: boolean;
+  },
+) {
+  const res = await fetch(
+    `${API_BASE}/api/admin/events/${encodeURIComponent(slug)}/gifts/payment-methods`,
+    {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorMessage(res, 'Error creando método de pago'),
+    );
+  }
+  return res.json();
+}
+
+export async function updateAdminPaymentMethod(
+  id: string,
+  payload: Partial<{
+    type: PaymentMethodType;
+    label: string;
+    currency: CurrencyCode | null;
+    phoneNumber: string | null;
+    accountHolder: string | null;
+    bankName: string | null;
+    accountNumber: string | null;
+    cci: string | null;
+    instructions: string | null;
+    isActive: boolean;
+  }>,
+) {
+  const res = await fetch(
+    `${API_BASE}/api/admin/gifts/payment-methods/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorMessage(res, 'Error actualizando método de pago'),
+    );
+  }
+  return res.json();
+}
+
+export async function deleteAdminPaymentMethod(id: string): Promise<void> {
+  const res = await fetch(
+    `${API_BASE}/api/admin/gifts/payment-methods/${encodeURIComponent(id)}`,
+    { method: 'DELETE', headers: authHeaders() },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorMessage(res, 'Error eliminando método de pago'),
+    );
+  }
+}
+
+export async function reorderAdminPaymentMethods(
+  slug: string,
+  orderedIds: string[],
+): Promise<AdminGiftPaymentMethod[]> {
+  const res = await fetch(
+    `${API_BASE}/api/admin/events/${encodeURIComponent(slug)}/gifts/payment-methods/reorder`,
+    {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ orderedIds }),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorMessage(res, 'Error reordenando métodos de pago'),
+    );
+  }
+  return res.json();
+}
+
+export async function uploadAdminPaymentMethodQr(
+  id: string,
+  file: File,
+): Promise<{ id: string; qrImageUrl: string }> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await fetch(
+    `${API_BASE}/api/admin/gifts/payment-methods/${encodeURIComponent(id)}/qr`,
+    { method: 'POST', headers: authHeaders(), body: formData },
+  );
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Error subiendo QR'));
+  }
+  return res.json();
+}
+
+export async function deleteAdminPaymentMethodQr(id: string): Promise<void> {
+  const res = await fetch(
+    `${API_BASE}/api/admin/gifts/payment-methods/${encodeURIComponent(id)}/qr`,
+    { method: 'DELETE', headers: authHeaders() },
+  );
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Error eliminando QR'));
+  }
+}
+
+export async function fetchAdminContributions(
+  slug: string,
+  filters: {
+    status?: ContributionStatus;
+    methodType?: PaymentMethodType;
+    scope?: 'event' | 'registry';
+  } = {},
+): Promise<AdminContributionsResponse> {
+  const params = new URLSearchParams();
+  if (filters.status) params.set('status', filters.status);
+  if (filters.methodType) params.set('methodType', filters.methodType);
+  if (filters.scope) params.set('scope', filters.scope);
+  const query = params.toString() ? `?${params.toString()}` : '';
+  const res = await fetch(
+    `${API_BASE}/api/admin/events/${encodeURIComponent(slug)}/gifts/contributions${query}`,
+    { headers: authHeaders() },
+  );
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Error cargando aportes'));
+  }
+  return res.json();
+}
+
+export async function reviewAdminContribution(
+  id: string,
+  payload: { status: 'APPROVED' | 'REJECTED'; reviewNotes?: string | null },
+) {
+  const res = await fetch(
+    `${API_BASE}/api/admin/gifts/contributions/${encodeURIComponent(id)}/review`,
+    {
+      method: 'PATCH',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Error revisando aporte'));
+  }
+  return res.json();
+}
+
+export async function fetchAdminContributionReceiptBlob(
+  id: string,
+): Promise<Blob> {
+  const res = await fetch(
+    `${API_BASE}/api/admin/gifts/contributions/${encodeURIComponent(id)}/receipt`,
+    { headers: authHeaders() },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorMessage(res, 'No se pudo abrir el comprobante'),
+    );
+  }
+  return res.blob();
+}
+
+export async function deleteAdminContribution(id: string): Promise<void> {
+  const res = await fetch(
+    `${API_BASE}/api/admin/gifts/contributions/${encodeURIComponent(id)}`,
+    {
+      method: 'DELETE',
+      headers: authHeaders(),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Error eliminando aporte'));
+  }
+}
+
+export async function downloadAdminContributionsCsv(
+  slug: string,
+  filters: {
+    status?: ContributionStatus;
+    methodType?: PaymentMethodType;
+    scope?: 'event' | 'registry';
+  } = {},
+): Promise<void> {
+  const params = new URLSearchParams();
+  if (filters.status) params.set('status', filters.status);
+  if (filters.methodType) params.set('methodType', filters.methodType);
+  if (filters.scope) params.set('scope', filters.scope);
+  const query = params.toString() ? `?${params.toString()}` : '';
+
+  const res = await fetch(
+    `${API_BASE}/api/admin/events/${encodeURIComponent(slug)}/gifts/contributions/export${query}`,
+    { headers: authHeaders() },
+  );
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Error exportando CSV'));
+  }
+
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `aportes-regalos-${slug}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+// ============================================================
+// Invitados Personalizados (GuestGroup — Slice 7B)
+// ============================================================
+
+export async function fetchAdminGuests(
+  slug: string,
+): Promise<AdminGuestsResponse> {
+  const res = await fetch(
+    `${API_BASE}/api/admin/events/${encodeURIComponent(slug)}/guests`,
+    { headers: authHeaders() },
+  );
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Error cargando invitados'));
+  }
+  return res.json();
+}
+
+export async function createAdminGuest(
+  slug: string,
+  payload: {
+    groupName: string;
+    phone?: string | null;
+    maxGuests?: number;
+    tableNumber?: string | null;
+  },
+): Promise<AdminGuestGroupItem> {
+  const res = await fetch(
+    `${API_BASE}/api/admin/events/${encodeURIComponent(slug)}/guests`,
+    {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Error creando invitado'));
+  }
+  return res.json();
+}
+
+export async function updateAdminGuest(
+  id: string,
+  payload: Partial<{
+    groupName: string;
+    phone: string | null;
+    maxGuests: number;
+    tableNumber: string | null;
+  }>,
+): Promise<AdminGuestGroupItem> {
+  const res = await fetch(
+    `${API_BASE}/api/admin/guests/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorMessage(res, 'Error actualizando invitado'),
+    );
+  }
+  return res.json();
+}
+
+export async function regenerateAdminGuestToken(
+  id: string,
+): Promise<AdminGuestGroupItem> {
+  const res = await fetch(
+    `${API_BASE}/api/admin/guests/${encodeURIComponent(id)}/regenerate-token`,
+    {
+      method: 'POST',
+      headers: authHeaders(),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorMessage(res, 'Error regenerando enlace'),
+    );
+  }
+  return res.json();
+}
+
+export async function deleteAdminGuest(id: string): Promise<void> {
+  const res = await fetch(
+    `${API_BASE}/api/admin/guests/${encodeURIComponent(id)}`,
+    {
+      method: 'DELETE',
+      headers: authHeaders(),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Error eliminando invitado'));
+  }
 }

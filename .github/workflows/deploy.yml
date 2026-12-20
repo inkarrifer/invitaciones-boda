@@ -64,6 +64,7 @@ jobs:
           push: true
           build-args: |
             VITE_API_URL=
+            VITE_SHOW_THEME_SWITCHER=false
           tags: |
             ghcr.io/${{ steps.meta.outputs.owner }}/invitaciones-boda-web:latest
             ghcr.io/${{ steps.meta.outputs.owner }}/invitaciones-boda-web:${{ github.sha }}

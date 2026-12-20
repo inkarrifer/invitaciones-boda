@@ -52,4 +52,9 @@ export class CreateRsvpDto {
   @IsString()
   @MaxLength(500)
   messageToCouple?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  inviteToken?: string;
 }

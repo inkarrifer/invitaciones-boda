@@ -6,28 +6,54 @@ import {
   saveRsvpLocally,
   submitRsvp,
   type CreateRsvpResponse,
+  type PublicGuestGroup,
   type RsvpStatus,
 } from '../lib/api';
 
 interface RsvpSectionProps {
   eventSlug: string;
+  guestGroup?: PublicGuestGroup | null;
+  requiresToken?: boolean;
 }
 
-export function RsvpSection({ eventSlug }: RsvpSectionProps) {
+export function RsvpSection({
+  eventSlug,
+  guestGroup,
+  requiresToken = false,
+}: RsvpSectionProps) {
   const [status, setStatus] = useState<RsvpStatus>('CONFIRMED');
-  const [fullName, setFullName] = useState('');
+  const [fullName, setFullName] = useState(guestGroup?.groupName ?? '');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [guestCount, setGuestCount] = useState(1);
+  const [guestCount, setGuestCount] = useState(
+    guestGroup ? Math.max(1, guestGroup.maxGuests) : 1,
+  );
   const [companionNames, setCompanionNames] = useState('');
   const [dietaryNotes, setDietaryNotes] = useState('');
   const [messageToCouple, setMessageToCouple] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<CreateRsvpResponse | null>(() =>
-    getSavedRsvp(eventSlug),
-  );
+  const [result, setResult] = useState<CreateRsvpResponse | null>(() => {
+    if (guestGroup?.alreadyResponded && guestGroup.existingRsvp) {
+      return {
+        id: guestGroup.existingRsvp.id,
+        fullName: guestGroup.existingRsvp.fullName,
+        status: guestGroup.existingRsvp.status,
+        guestCount: guestGroup.existingRsvp.guestCount,
+        createdAt: guestGroup.existingRsvp.createdAt,
+        eventSlug,
+        whatsappUrl: null,
+      };
+    }
+    return guestGroup ? null : getSavedRsvp(eventSlug);
+  });
+
+  const maxSeatOptions =
+    requiresToken && guestGroup
+      ? Math.max(1, guestGroup.maxGuests)
+      : Math.max(6, guestGroup?.maxGuests ?? 6);
+  const seatNumbers = Array.from({ length: maxSeatOptions }, (_, i) => i + 1);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -48,8 +74,11 @@ export function RsvpSection({ eventSlug }: RsvpSectionProps) {
         dietaryNotes:
           status === 'CONFIRMED' ? dietaryNotes || undefined : undefined,
         messageToCouple: messageToCouple || undefined,
+        inviteToken: guestGroup?.inviteToken,
       });
-      saveRsvpLocally(eventSlug, response);
+      if (!guestGroup) {
+        saveRsvpLocally(eventSlug, response);
+      }
       setResult(response);
     } catch (err) {
       setError(
@@ -207,7 +236,7 @@ export function RsvpSection({ eventSlug }: RsvpSectionProps) {
                     onChange={(e) => setGuestCount(Number(e.target.value))}
                     className="w-full rounded-xl border border-stone-200 bg-[#FAF7F2]/60 px-4 py-2.5 text-sm text-stone-800 outline-none transition focus:border-[#B89B72] focus:bg-white"
                   >
-                    {[1, 2, 3, 4, 5, 6].map((n) => (
+                    {seatNumbers.map((n) => (
                       <option key={n} value={n}>
                         {n} {n === 1 ? 'persona' : 'personas'}
                       </option>

@@ -3,6 +3,7 @@
 Plataforma de invitaciones digitales de boda con confirmación de asistencia (RSVP) y panel administrativo dinámico, pensada en dos fases sobre una misma arquitectura (`React + Vite + Tailwind v4` + `Nest.js` + `Postgres/Prisma`):
 
 - **Fase 1 — Boda Civil (25 de enero):** Invitación web con sobre interactivo, ornamentos florales, galería de fotos y textos editables desde `/admin` (con gestión de usuarios y almacenamiento configurable `local`/VPS o `Cloudflare R2`), almacenamiento en Postgres + espejo automático a Google Sheets y confirmación final por WhatsApp (`wa.me`).
+- **Fase 1.5 — Familia, Testigos y Mesa de Regalos (Civil y Religiosa):** Padres, testigos y padrinos dinámicos (`EventHonoree`), selector multi-evento en `/admin`, mesa de regalos compartida (`GiftRegistry`) con aportes parciales configurables, *Lluvia de sobres*, **Yape / Plin / Transferencia** (comprobantes privados) y **Mercado Pago Checkout Pro** (preparado para futura opción Checkout Bricks).
 - **Fase 2 — Boda Religiosa (marzo / abril):** Enlaces personalizados por invitado/familia con control de cupos, generación de pase QR único, asignación de mesas, check-in en puerta y notificaciones automatizadas.
 
 ## Documentación del proyecto

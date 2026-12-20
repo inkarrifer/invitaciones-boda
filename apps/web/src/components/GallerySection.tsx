@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Gift, Heart, X } from 'lucide-react';
+import { Heart, X } from 'lucide-react';
 import type { EventPhoto, PublicEvent } from '../lib/api';
 import type { ThemePreset } from '../lib/theme';
 import { FloralDivider } from './FloralOrnament';
@@ -15,9 +15,8 @@ export function GallerySection({ event, theme }: GallerySectionProps) {
 
   const hasStory = Boolean(event.storyText?.trim());
   const hasPhotos = event.photos.length > 0;
-  const hasGifts = Boolean(event.giftInfo?.trim());
 
-  if (!hasStory && !hasPhotos && !hasGifts) {
+  if (!hasStory && !hasPhotos) {
     return null;
   }
 
@@ -87,27 +86,6 @@ export function GallerySection({ event, theme }: GallerySectionProps) {
               </button>
             ))}
           </div>
-        </motion.div>
-      )}
-
-      {hasGifts && (
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.25 }}
-          transition={{ duration: 0.6 }}
-          className="mx-auto max-w-2xl rounded-3xl border border-[#DFD5C5] bg-white p-7 text-center shadow-md shadow-stone-300/35 sm:p-10"
-        >
-          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[#FAF7F2]">
-            <Gift className={`h-5 w-5 ${theme.accentTextClass}`} />
-          </div>
-          <h2 className="mt-3 font-serif text-3xl text-stone-800">
-            Mesa de Regalos
-          </h2>
-          <FloralDivider className="mt-3" />
-          <p className="mt-4 whitespace-pre-line text-sm leading-relaxed text-stone-600">
-            {event.giftInfo}
-          </p>
         </motion.div>
       )}
 

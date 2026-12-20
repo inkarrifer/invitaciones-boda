@@ -2,39 +2,69 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ClipboardList,
   ExternalLink,
+  Gift,
   Images,
   LogOut,
+  MailCheck,
   Settings,
   Users,
 } from 'lucide-react';
 import { AdminLogin } from '../components/admin/AdminLogin';
 import { EventSettingsTab } from '../components/admin/EventSettingsTab';
+import { GiftsTab } from '../components/admin/GiftsTab';
+import { GuestsTab } from '../components/admin/GuestsTab';
 import { PhotosTab } from '../components/admin/PhotosTab';
 import { RsvpsTab } from '../components/admin/RsvpsTab';
 import { UsersTab } from '../components/admin/UsersTab';
 import {
   fetchAdminEvent,
+  fetchAdminEvents,
   fetchMe,
   getStoredToken,
   setStoredToken,
   type AdminEvent,
+  type AdminEventSummary,
   type AuthUser,
 } from '../lib/api';
 
-type AdminTab = 'event' | 'photos' | 'rsvps' | 'users';
+type AdminTab = 'event' | 'photos' | 'guests' | 'gifts' | 'rsvps' | 'users';
 const DEFAULT_SLUG = 'boda-civil';
+const SELECTED_EVENT_KEY = 'invitaciones_boda_selected_slug';
 
 export function AdminPage() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
+  const [eventsList, setEventsList] = useState<AdminEventSummary[]>([]);
+  const [selectedSlug, setSelectedSlug] = useState<string>(
+    () => localStorage.getItem(SELECTED_EVENT_KEY) || DEFAULT_SLUG,
+  );
   const [event, setEvent] = useState<AdminEvent | null>(null);
   const [activeTab, setActiveTab] = useState<AdminTab>('event');
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const loadEvent = useCallback(async () => {
+  const loadEventsList = useCallback(async () => {
+    try {
+      const list = await fetchAdminEvents();
+      setEventsList(list);
+      if (list.length > 0) {
+        setSelectedSlug((prev) => {
+          const exists = list.some((item) => item.slug === prev);
+          const next = exists ? prev : list[0].slug;
+          localStorage.setItem(SELECTED_EVENT_KEY, next);
+          return next;
+        });
+      }
+    } catch (err) {
+      setLoadError(
+        err instanceof Error ? err.message : 'Error cargando lista de eventos',
+      );
+    }
+  }, []);
+
+  const loadEvent = useCallback(async (slugToLoad: string) => {
     setLoadError(null);
     try {
-      const data = await fetchAdminEvent(DEFAULT_SLUG);
+      const data = await fetchAdminEvent(slugToLoad);
       setEvent(data);
     } catch (err) {
       setLoadError(
@@ -58,14 +88,27 @@ export function AdminPage() {
 
   useEffect(() => {
     if (user) {
-      void loadEvent();
+      void loadEventsList();
     }
-  }, [user, loadEvent]);
+  }, [user, loadEventsList]);
+
+  useEffect(() => {
+    if (user && selectedSlug) {
+      void loadEvent(selectedSlug);
+    }
+  }, [user, selectedSlug, loadEvent]);
+
+  function handleSelectEvent(nextSlug: string) {
+    setSelectedSlug(nextSlug);
+    setEvent(null);
+    localStorage.setItem(SELECTED_EVENT_KEY, nextSlug);
+  }
 
   function handleLogout() {
     setStoredToken(null);
     setUser(null);
     setEvent(null);
+    setEventsList([]);
   }
 
   if (checkingAuth) {
@@ -88,8 +131,18 @@ export function AdminPage() {
     },
     {
       id: 'photos',
-      label: 'Fotos',
+      label: 'Fotos y Audio',
       icon: <Images className="h-4 w-4" />,
+    },
+    {
+      id: 'guests',
+      label: 'Invitados',
+      icon: <MailCheck className="h-4 w-4" />,
+    },
+    {
+      id: 'gifts',
+      label: 'Mesa de Regalos',
+      icon: <Gift className="h-4 w-4" />,
     },
     {
       id: 'rsvps',
@@ -112,20 +165,45 @@ export function AdminPage() {
       <header className="border-b border-stone-200 bg-white">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-6 py-4">
           <div>
-            <p className="text-[11px] uppercase tracking-[0.2em] text-[#8C7250]">
-              Panel de Gestión
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-[11px] uppercase tracking-[0.2em] text-[#8C7250]">
+                Panel de Gestión
+              </p>
+              {event && (
+                <span className="rounded-full bg-[#FAF7F2] px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-stone-600 ring-1 ring-stone-200">
+                  {event.type === 'CIVIL' ? 'Boda Civil' : 'Boda Religiosa'}
+                </span>
+              )}
+            </div>
             <h1 className="font-serif text-2xl text-stone-800">
               {event?.coupleNames || 'Invitaciones Boda'}
             </h1>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 text-xs">
+            {eventsList.length > 1 && (
+              <select
+                value={selectedSlug}
+                onChange={(e) => handleSelectEvent(e.target.value)}
+                aria-label="Seleccionar evento"
+                className="rounded-full border border-stone-200 bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-stone-700 outline-none focus:border-[#B89B72]"
+              >
+                {eventsList.map((item) => (
+                  <option key={item.slug} value={item.slug}>
+                    {item.title} ({item.type === 'CIVIL' ? 'Civil' : 'Religiosa'})
+                  </option>
+                ))}
+              </select>
+            )}
             <span className="text-stone-500">
               {user.name} ({user.role})
             </span>
             <a
-              href="/"
+              href={
+                !event || event.slug === DEFAULT_SLUG
+                  ? '/'
+                  : `/e/${encodeURIComponent(event.slug)}`
+              }
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 rounded-full border border-stone-200 px-3.5 py-1.5 font-medium text-stone-700 hover:bg-[#FAF7F2]"
@@ -175,12 +253,36 @@ export function AdminPage() {
         ) : (
           <>
             {activeTab === 'event' && (
-              <EventSettingsTab event={event} onUpdated={setEvent} />
+              <EventSettingsTab
+                key={event.slug}
+                event={event}
+                onUpdated={setEvent}
+              />
             )}
             {activeTab === 'photos' && (
-              <PhotosTab event={event} onRefresh={loadEvent} />
+              <PhotosTab
+                key={event.slug}
+                event={event}
+                onRefresh={() => loadEvent(event.slug)}
+              />
             )}
-            {activeTab === 'rsvps' && <RsvpsTab eventSlug={event.slug} />}
+            {activeTab === 'guests' && (
+              <GuestsTab key={event.slug} eventSlug={event.slug} />
+            )}
+            {activeTab === 'gifts' && (
+              <GiftsTab
+                key={event.slug}
+                eventSlug={event.slug}
+                userRole={user.role}
+              />
+            )}
+            {activeTab === 'rsvps' && (
+              <RsvpsTab
+                key={event.slug}
+                eventSlug={event.slug}
+                userRole={user.role}
+              />
+            )}
             {activeTab === 'users' && user.role === 'ADMIN' && (
               <UsersTab currentUserId={user.id} />
             )}

@@ -103,6 +103,34 @@ PUBLIC_API_URL=
 
 *(Opcionalmente, agrega después las de Google Sheets `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_PRIVATE_KEY`, `GOOGLE_SHEET_RANGE=A:I` y SMTP `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `NOTIFY_EMAIL_TO`, o cambia `STORAGE_DRIVER=r2` cuando quieras usar Cloudflare R2).*
 
+### Variables previstas para Fase 1.5 (Mesa de Regalos y Mercado Pago)
+
+```env
+# Comprobantes privados (no accesibles bajo /uploads público)
+PRIVATE_UPLOAD_DIR=/app/private-uploads
+
+# Frontend build-time (en producción ocultar barra de cambio de tema)
+VITE_SHOW_THEME_SWITCHER=false
+
+# Mercado Pago Checkout Pro (usar siempre la cuenta de los novios)
+MP_ACCESS_TOKEN=
+MP_PUBLIC_KEY=
+MP_WEBHOOK_SECRET=
+MP_SANDBOX=false
+PUBLIC_WEB_URL=https://tu-dominio.com
+
+# Pestaña opcional de Google Sheets para abonos de regalos
+GOOGLE_GIFTS_SHEET_RANGE=Regalos!A:L
+```
+
+> **Checklist operativo previo a producción (Fase 1.5):**
+> - Montar volumen persistente también para `/app/private-uploads` (`private_uploads_data`) o usar Cloudflare R2 privado para comprobantes.
+> - Configurar **backup diario automático** de PostgreSQL (`invitaciones_boda`) y de los volúmenes de archivos (`uploads_data` y `private_uploads_data`).
+> - Definir `VITE_SHOW_THEME_SWITCHER=false` en build de producción para ocultar la barra flotante de cambio de temas a los invitados.
+> - Cuando lleguen las credenciales de Mercado Pago: cargar `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, `PUBLIC_WEB_URL` (y `MP_SANDBOX=true` durante pruebas), reiniciar `api`, activar **+ Tarjeta** en `/admin → Mesa de Regalos → Métodos de pago` y registrar el webhook `https://tu-dominio.com/api/webhooks/mercadopago` (requiere `https://`).
+> - Probar el flujo real de regalos y redirección de Mercado Pago dentro del **navegador interno (WebView) de WhatsApp** en Android e iOS.
+> - Validar en la cuenta de Mercado Pago de los novios el plazo de liberación de fondos y comisiones vigentes, y recordar a los invitados la opción de transferencia CCI para montos que superen el límite diario de Yape/Plin.
+
 ---
 
 ## 5. Persistencia de fotos y Deploy automático (GHCR)

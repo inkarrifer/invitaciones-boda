@@ -1,4 +1,4 @@
-import { EventType, PrismaClient, UserRole } from '@prisma/client';
+import { EventType, HonoreeRole, PrismaClient, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
@@ -42,6 +42,70 @@ async function main() {
       isActive: true,
     },
   });
+
+  const existingHonorees = await prisma.eventHonoree.count({
+    where: { eventId: civilEvent.id },
+  });
+
+  if (existingHonorees === 0) {
+    await prisma.eventHonoree.createMany({
+      data: [
+        {
+          eventId: civilEvent.id,
+          role: HonoreeRole.BRIDE_PARENT,
+          fullName: 'Yeni Maldonado',
+          sortOrder: 0,
+        },
+        {
+          eventId: civilEvent.id,
+          role: HonoreeRole.BRIDE_PARENT,
+          fullName: 'Francisco Chipana',
+          sortOrder: 1,
+        },
+        {
+          eventId: civilEvent.id,
+          role: HonoreeRole.GROOM_PARENT,
+          fullName: 'Zarita Madilene Melo',
+          sortOrder: 0,
+        },
+        {
+          eventId: civilEvent.id,
+          role: HonoreeRole.GROOM_PARENT,
+          fullName: 'Cesar Javier Mejía',
+          sortOrder: 1,
+        },
+        {
+          eventId: civilEvent.id,
+          role: HonoreeRole.WITNESS,
+          fullName: 'Noelia Pérez',
+          sortOrder: 0,
+        },
+        {
+          eventId: civilEvent.id,
+          role: HonoreeRole.WITNESS,
+          fullName: 'Elice Fernández',
+          sortOrder: 1,
+        },
+      ],
+    });
+  }
+
+  if (!civilEvent.giftRegistryId) {
+    let registry = await prisma.giftRegistry.findFirst({
+      orderBy: { createdAt: 'asc' },
+    });
+    if (!registry) {
+      registry = await prisma.giftRegistry.create({
+        data: {
+          name: 'Nuestra Mesa de Regalos',
+        },
+      });
+    }
+    await prisma.event.update({
+      where: { id: civilEvent.id },
+      data: { giftRegistryId: registry.id },
+    });
+  }
 
   console.log('Seed completado:', {
     adminEmail: adminUser.email,

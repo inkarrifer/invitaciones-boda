@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   Clock,
   Copy,
-  Gift,
   Heart,
   HeartHandshake,
   MapPin,
@@ -23,12 +22,16 @@ import {
   type CreateRsvpResponse,
   type EventPhoto,
   type PublicEvent,
+  type PublicGuestGroup,
   type RsvpStatus,
 } from '../lib/api';
+import { FamilySection } from './FamilySection';
+import { GiftRegistrySection } from './GiftRegistrySection';
 import { StarfieldBackground } from './StarfieldBackground';
 
 interface MidnightInvitationProps {
   event: PublicEvent;
+  guestGroup?: PublicGuestGroup | null;
   onReplayEnvelope: () => void;
 }
 
@@ -100,6 +103,7 @@ function getTimeLeft(targetIso: string) {
 
 export function MidnightInvitation({
   event,
+  guestGroup,
   onReplayEnvelope,
 }: MidnightInvitationProps) {
   const [copied, setCopied] = useState(false);
@@ -107,18 +111,37 @@ export function MidnightInvitation({
   const [timeLeft, setTimeLeft] = useState(() => getTimeLeft(event.eventDate));
 
   const [status, setStatus] = useState<RsvpStatus>('CONFIRMED');
-  const [fullName, setFullName] = useState('');
+  const [fullName, setFullName] = useState(guestGroup?.groupName ?? '');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [guestCount, setGuestCount] = useState(1);
+  const [guestCount, setGuestCount] = useState(
+    guestGroup ? Math.max(1, guestGroup.maxGuests) : 1,
+  );
   const [companionNames, setCompanionNames] = useState('');
   const [dietaryNotes, setDietaryNotes] = useState('');
   const [messageToCouple, setMessageToCouple] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<CreateRsvpResponse | null>(() =>
-    getSavedRsvp(event.slug),
-  );
+  const [result, setResult] = useState<CreateRsvpResponse | null>(() => {
+    if (guestGroup?.alreadyResponded && guestGroup.existingRsvp) {
+      return {
+        id: guestGroup.existingRsvp.id,
+        fullName: guestGroup.existingRsvp.fullName,
+        status: guestGroup.existingRsvp.status,
+        guestCount: guestGroup.existingRsvp.guestCount,
+        createdAt: guestGroup.existingRsvp.createdAt,
+        eventSlug: event.slug,
+        whatsappUrl: null,
+      };
+    }
+    return guestGroup ? null : getSavedRsvp(event.slug);
+  });
+
+  const maxSeatOptions =
+    event.requiresToken && guestGroup
+      ? Math.max(1, guestGroup.maxGuests)
+      : Math.max(6, guestGroup?.maxGuests ?? 6);
+  const seatNumbers = Array.from({ length: maxSeatOptions }, (_, i) => i + 1);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -164,8 +187,11 @@ export function MidnightInvitation({
         dietaryNotes:
           status === 'CONFIRMED' ? dietaryNotes || undefined : undefined,
         messageToCouple: messageToCouple || undefined,
+        inviteToken: guestGroup?.inviteToken,
       });
-      saveRsvpLocally(event.slug, response);
+      if (!guestGroup) {
+        saveRsvpLocally(event.slug, response);
+      }
       setResult(response);
     } catch (err) {
       setError(
@@ -222,6 +248,23 @@ export function MidnightInvitation({
             {event.coupleNames}
           </h1>
 
+          {guestGroup && (
+            <div className="mx-auto mt-4 inline-flex flex-col items-center rounded-2xl border border-[#D4AF37]/35 bg-[#141D30]/90 px-6 py-2.5">
+              <span className="text-[10px] uppercase tracking-[0.26em] text-[#D4AF37]">
+                Con especial cariño para
+              </span>
+              <span className="mt-0.5 font-serif text-xl text-[#F3E5AB]">
+                {guestGroup.groupName}
+              </span>
+              {event.requiresToken && (
+                <span className="mt-0.5 text-[11px] text-slate-300">
+                  Pase válido para {guestGroup.maxGuests}{' '}
+                  {guestGroup.maxGuests === 1 ? 'persona' : 'personas'}
+                </span>
+              )}
+            </div>
+          )}
+
           {event.coverImageUrl && (
             <div className="mx-auto mt-6 max-w-xs overflow-hidden rounded-2xl border border-[#D4AF37]/35 bg-[#090D16] p-1.5 shadow-lg">
               <img
@@ -274,6 +317,20 @@ export function MidnightInvitation({
               </div>
             </div>
           </div>
+
+          {event.venueImageUrl && (
+            <div className="mt-5 overflow-hidden rounded-2xl border border-[#D4AF37]/25 bg-[#0B101B]">
+              <img
+                src={event.venueImageUrl}
+                alt={event.venueName}
+                loading="lazy"
+                className="aspect-[16/9] w-full object-cover"
+              />
+              <p className="px-4 py-2 text-center text-[11px] text-slate-300">
+                {event.venueName}
+              </p>
+            </div>
+          )}
 
           {event.dressCode && (
             <p className="mt-4 inline-flex items-center gap-2 text-xs text-slate-300">
@@ -350,6 +407,8 @@ export function MidnightInvitation({
           </div>
         </section>
 
+        <FamilySection honorees={event.honorees} variant="midnight" />
+
         {/* Historia, Galería y Mesa de Regalos (si existen) */}
         {event.storyText?.trim() && (
           <section className="rounded-3xl border border-[#D4AF37]/20 bg-[#0F1624]/90 p-7 text-center backdrop-blur-md">
@@ -402,17 +461,11 @@ export function MidnightInvitation({
           </section>
         )}
 
-        {event.giftInfo?.trim() && (
-          <section className="rounded-3xl border border-[#D4AF37]/20 bg-[#0F1624]/90 p-7 text-center backdrop-blur-md">
-            <Gift className="mx-auto h-5 w-5 text-[#D4AF37]" />
-            <h2 className="mt-2 font-serif text-2xl text-white">
-              Mesa de Regalos
-            </h2>
-            <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-slate-300">
-              {event.giftInfo}
-            </p>
-          </section>
-        )}
+        <GiftRegistrySection
+          event={event}
+          guestGroup={guestGroup}
+          variant="midnight"
+        />
 
         {/* Formulario RSVP */}
         <section
@@ -503,7 +556,7 @@ export function MidnightInvitation({
                       onChange={(e) => setGuestCount(Number(e.target.value))}
                       className="w-full rounded-xl border border-slate-700 bg-[#0B101B] px-3.5 py-2.5 text-sm text-white outline-none focus:border-[#D4AF37]"
                     >
-                      {[1, 2, 3, 4, 5, 6].map((n) => (
+                      {seatNumbers.map((n) => (
                         <option key={n} value={n}>
                           {n} {n === 1 ? 'Persona' : 'Personas'}
                         </option>

@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   Clock,
   Copy,
-  Gift,
   Heart,
   HeartHandshake,
   MapPin,
@@ -24,12 +23,16 @@ import {
   type CreateRsvpResponse,
   type EventPhoto,
   type PublicEvent,
+  type PublicGuestGroup,
   type RsvpStatus,
 } from '../lib/api';
 import { BotanicalAmbientBackground } from './BotanicalAmbientBackground';
+import { FamilySection } from './FamilySection';
+import { GiftRegistrySection } from './GiftRegistrySection';
 
 interface RoyalBlueInvitationProps {
   event: PublicEvent;
+  guestGroup?: PublicGuestGroup | null;
   onReplayEnvelope: () => void;
 }
 
@@ -94,6 +97,7 @@ function getTimeLeft(targetIso: string) {
  */
 export function RoyalBlueInvitation({
   event,
+  guestGroup,
   onReplayEnvelope,
 }: RoyalBlueInvitationProps) {
   const [copied, setCopied] = useState(false);
@@ -101,18 +105,37 @@ export function RoyalBlueInvitation({
   const [timeLeft, setTimeLeft] = useState(() => getTimeLeft(event.eventDate));
 
   const [status, setStatus] = useState<RsvpStatus>('CONFIRMED');
-  const [fullName, setFullName] = useState('');
+  const [fullName, setFullName] = useState(guestGroup?.groupName ?? '');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [guestCount, setGuestCount] = useState(1);
+  const [guestCount, setGuestCount] = useState(
+    guestGroup ? Math.max(1, guestGroup.maxGuests) : 1,
+  );
   const [companionNames, setCompanionNames] = useState('');
   const [dietaryNotes, setDietaryNotes] = useState('');
   const [messageToCouple, setMessageToCouple] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<CreateRsvpResponse | null>(() =>
-    getSavedRsvp(event.slug),
-  );
+  const [result, setResult] = useState<CreateRsvpResponse | null>(() => {
+    if (guestGroup?.alreadyResponded && guestGroup.existingRsvp) {
+      return {
+        id: guestGroup.existingRsvp.id,
+        fullName: guestGroup.existingRsvp.fullName,
+        status: guestGroup.existingRsvp.status,
+        guestCount: guestGroup.existingRsvp.guestCount,
+        createdAt: guestGroup.existingRsvp.createdAt,
+        eventSlug: event.slug,
+        whatsappUrl: null,
+      };
+    }
+    return guestGroup ? null : getSavedRsvp(event.slug);
+  });
+
+  const maxSeatOptions =
+    event.requiresToken && guestGroup
+      ? Math.max(1, guestGroup.maxGuests)
+      : Math.max(6, guestGroup?.maxGuests ?? 6);
+  const seatNumbers = Array.from({ length: maxSeatOptions }, (_, i) => i + 1);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -169,8 +192,11 @@ export function RoyalBlueInvitation({
         dietaryNotes:
           status === 'CONFIRMED' ? dietaryNotes || undefined : undefined,
         messageToCouple: messageToCouple || undefined,
+        inviteToken: guestGroup?.inviteToken,
       });
-      saveRsvpLocally(event.slug, response);
+      if (!guestGroup) {
+        saveRsvpLocally(event.slug, response);
+      }
       setResult(response);
     } catch (err) {
       setError(
@@ -250,6 +276,23 @@ export function RoyalBlueInvitation({
                 {event.coupleNames}
               </h1>
 
+              {guestGroup && (
+                <div className="inline-flex flex-col rounded-2xl border border-[#C7A972]/50 bg-[#FAF8F4] px-5 py-2.5">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#B59457]">
+                    Con especial cariño para
+                  </span>
+                  <span className="mt-0.5 font-serif text-xl text-[#1E466E]">
+                    {guestGroup.groupName}
+                  </span>
+                  {event.requiresToken && (
+                    <span className="mt-0.5 text-[11px] text-slate-500">
+                      Pase válido para {guestGroup.maxGuests}{' '}
+                      {guestGroup.maxGuests === 1 ? 'persona' : 'personas'}
+                    </span>
+                  )}
+                </div>
+              )}
+
               <div className="flex items-center gap-3">
                 <span className="h-px w-12 bg-[#C7A972]" />
                 <span className="font-serif text-lg italic text-[#B59457]">
@@ -305,6 +348,9 @@ export function RoyalBlueInvitation({
             </div>
           </div>
         </motion.section>
+
+        {/* Familia, Testigos y Padrinos */}
+        <FamilySection honorees={event.honorees} variant="royal" />
 
         {/* Banda Azul Prusia de Detalles del Día */}
         <motion.section
@@ -391,47 +437,35 @@ export function RoyalBlueInvitation({
               </div>
             </div>
           </div>
+
+          {event.venueImageUrl && (
+            <div className="mx-auto mt-7 max-w-2xl overflow-hidden rounded-2xl border border-[#C7A972]/45 bg-[#163554] shadow-lg">
+              <img
+                src={event.venueImageUrl}
+                alt={event.venueName}
+                loading="lazy"
+                className="aspect-[16/9] w-full object-cover"
+              />
+              <p className="px-4 py-2 text-center text-xs text-[#E6CFA3]">
+                {event.venueName}
+              </p>
+            </div>
+          )}
         </motion.section>
 
-        {/* Historia, Galería y Mesa de Regalos */}
-        {(event.storyText?.trim() || event.giftInfo?.trim()) && (
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            {event.storyText?.trim() && (
-              <section
-                className={`rounded-3xl border border-[#C7A972]/55 bg-white p-8 shadow-[0_10px_30px_-10px_rgba(199,169,114,0.28)] ring-1 ring-[#C7A972]/15 ${
-                  !event.giftInfo?.trim() ? 'md:col-span-2' : ''
-                }`}
-              >
-                <div className="flex items-center gap-2 text-[#C7A972]">
-                  <Heart className="h-4 w-4" />
-                  <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#1E466E]">
-                    Nuestra Historia
-                  </span>
-                </div>
-                <p className="mt-4 whitespace-pre-line text-sm leading-relaxed text-slate-600">
-                  {event.storyText}
-                </p>
-              </section>
-            )}
-
-            {event.giftInfo?.trim() && (
-              <section
-                className={`rounded-3xl border border-[#C7A972]/55 bg-white p-8 shadow-[0_10px_30px_-10px_rgba(199,169,114,0.28)] ring-1 ring-[#C7A972]/15 ${
-                  !event.storyText?.trim() ? 'md:col-span-2' : ''
-                }`}
-              >
-                <div className="flex items-center gap-2 text-[#C7A972]">
-                  <Gift className="h-4 w-4" />
-                  <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#1E466E]">
-                    Mesa de Regalos
-                  </span>
-                </div>
-                <p className="mt-4 whitespace-pre-line text-sm leading-relaxed text-slate-600">
-                  {event.giftInfo}
-                </p>
-              </section>
-            )}
-          </div>
+        {/* Historia */}
+        {event.storyText?.trim() && (
+          <section className="rounded-3xl border border-[#C7A972]/55 bg-white p-8 shadow-[0_10px_30px_-10px_rgba(199,169,114,0.28)] ring-1 ring-[#C7A972]/15">
+            <div className="flex items-center gap-2 text-[#C7A972]">
+              <Heart className="h-4 w-4" />
+              <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#1E466E]">
+                Nuestra Historia
+              </span>
+            </div>
+            <p className="mt-4 whitespace-pre-line text-sm leading-relaxed text-slate-600">
+              {event.storyText}
+            </p>
+          </section>
         )}
 
         {event.photos.length > 0 && (
@@ -445,33 +479,63 @@ export function RoyalBlueInvitation({
                   Nuestra Galería
                 </h2>
               </div>
-              <span className="h-px flex-1 bg-[#E5DEC9] max-w-xs hidden sm:block" />
+              <span className="hidden h-px max-w-xs flex-1 bg-[#C7A972]/45 sm:block" />
             </div>
 
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3">
-              {event.photos.map((photo) => (
-                <button
-                  key={photo.id}
-                  type="button"
-                  onClick={() => setSelectedPhoto(photo)}
-                  className="group relative aspect-[4/5] cursor-pointer overflow-hidden rounded-2xl border border-[#E2DACD] bg-[#FAF8F4]"
-                >
-                  <img
-                    src={photo.url}
-                    alt={photo.caption || event.coupleNames}
-                    loading="lazy"
-                    className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                  />
-                  {photo.caption && (
-                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#163554]/85 via-[#163554]/30 to-transparent px-3 pt-6 pb-2.5 text-left text-xs text-white">
-                      {photo.caption}
+            <div
+              className={`grid gap-3.5 sm:gap-4 ${
+                event.photos.length === 1
+                  ? 'mx-auto max-w-xl grid-cols-1'
+                  : event.photos.length === 2
+                    ? 'grid-cols-1 sm:grid-cols-2'
+                    : event.photos.length === 4 || event.photos.length === 5
+                      ? 'grid-cols-2 md:grid-cols-4'
+                      : 'grid-cols-2 md:grid-cols-3'
+              }`}
+            >
+              {event.photos.map((photo, index) => {
+                const isDesktopFeatured =
+                  event.photos.length === 5 && index === 0;
+                const isMobileSpan =
+                  event.photos.length % 2 === 1 && index === 0;
+                return (
+                  <button
+                    key={photo.id}
+                    type="button"
+                    onClick={() => setSelectedPhoto(photo)}
+                    className={`group relative cursor-pointer overflow-hidden rounded-2xl border border-[#C7A972]/45 bg-[#FAF8F4] p-1 shadow-sm transition hover:shadow-md ${
+                      isDesktopFeatured
+                        ? 'col-span-2 aspect-[16/10] md:col-span-2 md:row-span-2 md:aspect-auto'
+                        : isMobileSpan
+                          ? 'col-span-2 aspect-[16/10] md:col-span-1 md:aspect-[4/5]'
+                          : 'aspect-[4/5]'
+                    }`}
+                  >
+                    <div className="relative h-full w-full overflow-hidden rounded-xl">
+                      <img
+                        src={photo.url}
+                        alt={photo.caption || event.coupleNames}
+                        loading="lazy"
+                        className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                      />
+                      {photo.caption && (
+                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#163554]/85 via-[#163554]/30 to-transparent px-3 pt-6 pb-2.5 text-left text-xs text-white">
+                          {photo.caption}
+                        </div>
+                      )}
                     </div>
-                  )}
-                </button>
-              ))}
+                  </button>
+                );
+              })}
             </div>
           </section>
         )}
+
+        <GiftRegistrySection
+          event={event}
+          guestGroup={guestGroup}
+          variant="royal"
+        />
 
         {/* Sección de Confirmación (2 columnas en desktop, sin siglas RSVP) */}
         <section
@@ -623,7 +687,7 @@ export function RoyalBlueInvitation({
                         onChange={(e) => setGuestCount(Number(e.target.value))}
                         className="w-full rounded-xl border border-[#D8D1C5] bg-[#FAF8F4] px-4 py-2.5 text-sm outline-none focus:border-[#1E466E] focus:bg-white"
                       >
-                        {[1, 2, 3, 4, 5, 6].map((n) => (
+                        {seatNumbers.map((n) => (
                           <option key={n} value={n}>
                             {n} {n === 1 ? 'persona' : 'personas'}
                           </option>

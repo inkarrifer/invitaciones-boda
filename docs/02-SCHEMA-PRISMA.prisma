@@ -1,4 +1,4 @@
-// Esquema Prisma — compatible con Fase 1 (Civil + Panel Admin/Fotos/Usuarios) y Fase 2 (Religioso + QR)
+// Esquema Prisma — compatible con Fase 1 (Civil + Admin/Fotos/Usuarios), Fase 1.5 (Familia + Mesa de Regalos) y Fase 2 (Religioso + QR)
 
 generator client {
   provider = "prisma-client-js"
@@ -24,6 +24,44 @@ enum RsvpStatus {
   DECLINED
 }
 
+enum HonoreeRole {
+  BRIDE_PARENT
+  GROOM_PARENT
+  WITNESS
+  GODPARENT
+}
+
+enum CurrencyCode {
+  PEN
+  USD
+}
+
+enum GiftVisibility {
+  ALL
+  CIVIL
+  RELIGIOUS
+}
+
+enum PaymentMethodType {
+  YAPE
+  PLIN
+  BANK_TRANSFER
+  CARD_GATEWAY
+}
+
+enum PaymentProvider {
+  MERCADOPAGO_PRO
+  MERCADOPAGO_BRICKS
+}
+
+enum ContributionStatus {
+  INITIATED
+  PENDING_VERIFICATION
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
 model User {
   id           String   @id @default(cuid())
   email        String   @unique
@@ -33,6 +71,7 @@ model User {
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+  reviewedContributions GiftContribution[] @relation("ContributionReviewer")
 }
 
 model Event {
@@ -49,18 +88,45 @@ model Event {
   venueAddress   String
   mapUrl         String?
   dressCode      String?
-  coverImageUrl  String?   // Foto principal de portada
-  themePreset    String    @default("champagne") // champagne | olive | blush | midnight-gold (B) | royal-blue (C)
-  whatsappNumber String?   // Número de los novios para enlace wa.me
-  googleSheetId  String?   // ID del Google Sheet espejo
-  requiresToken  Boolean   @default(false) // false en Civil (abierto), true en Religioso (por cupos)
-  isActive       Boolean   @default(true)
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  coverImageUrl             String?   // Foto principal de portada
+  coverStorageKey           String?
+  venueImageUrl             String?   // Foto del local / lugar de la ceremonia o fiesta
+  venueStorageKey           String?
+  backgroundMusicUrl        String?   // Audio de música de fondo
+  backgroundMusicStorageKey String?
+  backgroundMusicTitle      String?   // Título opcional de la canción
+  themePreset               String    @default("champagne") // champagne | olive | blush | midnight-gold (B) | royal-blue (C)
+  whatsappNumber  String?   // Número de los novios para enlace wa.me
+  googleSheetId   String?   // ID del Google Sheet espejo
+  giftRegistryId  String?   // Mesa de regalos compartida entre Civil y Religioso (Fase 1.5)
+  requiresToken   Boolean   @default(false) // false en Civil (abierto), true en Religioso (por cupos)
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
-  photos      EventPhoto[]
-  guestGroups GuestGroup[]
-  responses   RsvpResponse[]
+  giftRegistry  GiftRegistry?      @relation(fields: [giftRegistryId], references: [id], onDelete: SetNull)
+  honorees      EventHonoree[]
+  photos        EventPhoto[]
+  guestGroups   GuestGroup[]
+  responses     RsvpResponse[]
+  contributions GiftContribution[]
+
+  @@index([giftRegistryId])
+}
+
+// Padres de la novia, padres del novio, testigos y padrinos (Fase 1.5 — extensible a boda religiosa)
+model EventHonoree {
+  id        String      @id @default(cuid())
+  eventId   String
+  role      HonoreeRole
+  fullName  String
+  label     String?     // ej. "Padrinos de aros", "Testigo", etc.
+  sortOrder Int         @default(0)
+  createdAt DateTime    @default(now())
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, role, sortOrder])
 }
 
 model EventPhoto {
@@ -133,4 +199,114 @@ model CheckinLog {
   rsvp RsvpResponse @relation(fields: [rsvpId], references: [id], onDelete: Cascade)
 
   @@index([rsvpId])
+}
+
+// ============================================================
+// Fase 1.5 — Mesa de Regalos (Yape / Plin / Transferencia / Tarjeta)
+// ============================================================
+
+model GiftRegistry {
+  id                     String       @id @default(cuid())
+  name                   String       @default("Nuestra Mesa de Regalos")
+  defaultCurrency        CurrencyCode @default(PEN)
+  acceptingContributions Boolean      @default(true) // Interruptor global de pausa/cierre
+  closesAt               DateTime?    // Fecha opcional de cierre automático
+  reservationTtlHours    Int          @default(24)   // Reserva temporal para regalos únicos en verificación
+  isActive               Boolean      @default(true)
+  createdAt              DateTime     @default(now())
+  updatedAt              DateTime     @updatedAt
+
+  events         Event[]
+  items          GiftItem[]
+  paymentMethods GiftPaymentMethod[]
+}
+
+model GiftItem {
+  id              String         @id @default(cuid())
+  registryId      String
+  title           String
+  description     String?
+  category        String?        // ej. "Hogar", "Luna de miel", "Experiencias"
+  price           Decimal        @db.Decimal(10, 2)
+  currency        CurrencyCode   @default(PEN)
+  imageUrl        String?
+  imageStorageKey String?
+  visibleIn       GiftVisibility @default(ALL)
+  allowPartial    Boolean        @default(true)
+  minContribution Decimal?       @db.Decimal(10, 2)
+  allowOverfund   Boolean        @default(false)
+  isFreeAmount    Boolean        @default(false) // true para "Lluvia de sobres"
+  sortOrder       Int            @default(0)
+  isActive        Boolean        @default(true)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  registry      GiftRegistry       @relation(fields: [registryId], references: [id], onDelete: Cascade)
+  contributions GiftContribution[]
+
+  @@index([registryId, isActive, sortOrder])
+}
+
+model GiftPaymentMethod {
+  id            String            @id @default(cuid())
+  registryId    String
+  type          PaymentMethodType
+  label         String            // ej. "Yape - Yeni", "BCP Soles", "Tarjeta (Mercado Pago)"
+  currency      CurrencyCode?
+  phoneNumber   String?
+  accountHolder String?
+  bankName      String?
+  accountNumber String?
+  cci           String?
+  qrImageUrl    String?
+  qrStorageKey  String?
+  provider      PaymentProvider?  // Solo para CARD_GATEWAY; credenciales privadas van en .env
+  instructions  String?
+  sortOrder     Int               @default(0)
+  isActive      Boolean           @default(true)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  registry      GiftRegistry       @relation(fields: [registryId], references: [id], onDelete: Cascade)
+  contributions GiftContribution[]
+
+  @@index([registryId, isActive, sortOrder])
+}
+
+model GiftContribution {
+  id                String             @id @default(cuid())
+  giftItemId        String
+  eventId           String             // Civil o Religiosa desde donde llegó el aporte
+  paymentMethodId   String?
+  methodType        PaymentMethodType
+  guestName         String
+  guestEmail        String?
+  guestPhone        String?
+  message           String?
+  amount            Decimal            @db.Decimal(10, 2)
+  currency          CurrencyCode       @default(PEN)
+  status            ContributionStatus @default(PENDING_VERIFICATION)
+  operationCode     String?
+  receiptStorageKey String?            // Privado: servido solo vía endpoint JWT de /admin
+  reviewedById      String?
+  reviewedAt        DateTime?
+  reviewNotes       String?
+  gatewayProvider   PaymentProvider?
+  gatewayPaymentId  String?            @unique // Idempotencia para webhooks
+  gatewayStatus     String?
+  gatewayMetadata   Json?
+  paidAt            DateTime?
+  expiresAt         DateTime?          // TTL de reserva temporal en regalos únicos
+  sheetSynced       Boolean            @default(false)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  giftItem      GiftItem           @relation(fields: [giftItemId], references: [id], onDelete: Restrict)
+  event         Event              @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  paymentMethod GiftPaymentMethod? @relation(fields: [paymentMethodId], references: [id], onDelete: SetNull)
+  reviewedBy    User?              @relation("ContributionReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([giftItemId, status])
+  @@index([eventId, status])
+  @@index([status, createdAt])
 }

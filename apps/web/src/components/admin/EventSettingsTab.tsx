@@ -1,7 +1,60 @@
 import { useState } from 'react';
-import { Save } from 'lucide-react';
-import { updateAdminEvent, type AdminEvent } from '../../lib/api';
+import { ArrowDown, ArrowUp, Plus, Save, Trash2, Users } from 'lucide-react';
+import {
+  updateAdminEvent,
+  type AdminEvent,
+  type EventHonoree,
+  type HonoreeRole,
+} from '../../lib/api';
 import { THEME_PRESETS, type ThemePresetKey } from '../../lib/theme';
+
+const HONOREE_GROUPS: {
+  role: HonoreeRole;
+  title: string;
+  description: string;
+  labelPlaceholder: string;
+}[] = [
+  {
+    role: 'BRIDE_PARENT',
+    title: 'Padres de la novia',
+    description: 'Se muestran en la sección de familias de la invitación.',
+    labelPlaceholder: 'Etiqueta opcional (ej. Madre / Padre)',
+  },
+  {
+    role: 'GROOM_PARENT',
+    title: 'Padres del novio',
+    description: 'Se muestran junto a los padres de la novia.',
+    labelPlaceholder: 'Etiqueta opcional (ej. Madre / Padre)',
+  },
+  {
+    role: 'WITNESS',
+    title: 'Testigos',
+    description: 'Testigos de la ceremonia civil o religiosa.',
+    labelPlaceholder: 'Etiqueta opcional (ej. Testigo)',
+  },
+  {
+    role: 'GODPARENT',
+    title: 'Padrinos',
+    description: 'Opcional — ideal para la boda religiosa o agradecimientos.',
+    labelPlaceholder: 'Ej. Padrinos de aros / arras',
+  },
+];
+
+interface EditableHonoree {
+  localId: string;
+  role: HonoreeRole;
+  fullName: string;
+  label: string;
+}
+
+function toEditableHonorees(list: EventHonoree[] = []): EditableHonoree[] {
+  return list.map((item, idx) => ({
+    localId: item.id || `h-${item.role}-${idx}-${Date.now()}`,
+    role: item.role,
+    fullName: item.fullName,
+    label: item.label ?? '',
+  }));
+}
 
 interface EventSettingsTabProps {
   event: AdminEvent;
@@ -38,10 +91,62 @@ export function EventSettingsTab({ event, onUpdated }: EventSettingsTabProps) {
   const [themePreset, setThemePreset] = useState<ThemePresetKey>(
     (event.themePreset as ThemePresetKey) || 'champagne',
   );
+  const [requiresToken, setRequiresToken] = useState(event.requiresToken);
+  const [honorees, setHonorees] = useState<EditableHonoree[]>(() =>
+    toEditableHonorees(event.honorees),
+  );
 
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  function handleAddHonoree(role: HonoreeRole) {
+    setHonorees((prev) => [
+      ...prev,
+      {
+        localId: `new-${role}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        role,
+        fullName: '',
+        label: '',
+      },
+    ]);
+  }
+
+  function handleUpdateHonoree(
+    localId: string,
+    field: 'fullName' | 'label',
+    value: string,
+  ) {
+    setHonorees((prev) =>
+      prev.map((item) =>
+        item.localId === localId ? { ...item, [field]: value } : item,
+      ),
+    );
+  }
+
+  function handleRemoveHonoree(localId: string) {
+    setHonorees((prev) => prev.filter((item) => item.localId !== localId));
+  }
+
+  function handleMoveHonoree(localId: string, direction: -1 | 1) {
+    setHonorees((prev) => {
+      const current = prev.find((item) => item.localId === localId);
+      if (!current) return prev;
+      const groupIndices = prev
+        .map((item, idx) => (item.role === current.role ? idx : -1))
+        .filter((idx) => idx >= 0);
+      const currentIdx = prev.findIndex((item) => item.localId === localId);
+      const posInGroup = groupIndices.indexOf(currentIdx);
+      const swapPos = posInGroup + direction;
+      if (swapPos < 0 || swapPos >= groupIndices.length) return prev;
+      const swapIdx = groupIndices[swapPos];
+      const next = [...prev];
+      const temp = next[currentIdx];
+      next[currentIdx] = next[swapIdx];
+      next[swapIdx] = temp;
+      return next;
+    });
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -64,7 +169,16 @@ export function EventSettingsTab({ event, onUpdated }: EventSettingsTabProps) {
         storyText: storyText || null,
         giftInfo: giftInfo || null,
         themePreset,
+        requiresToken,
+        honorees: honorees
+          .map((item) => ({
+            role: item.role,
+            fullName: item.fullName.trim(),
+            label: item.label.trim() || null,
+          }))
+          .filter((item) => item.fullName.length > 0),
       });
+      setHonorees(toEditableHonorees(updated.honorees));
       onUpdated(updated);
       setFeedback('Cambios guardados correctamente.');
     } catch (err) {
@@ -202,6 +316,23 @@ export function EventSettingsTab({ event, onUpdated }: EventSettingsTabProps) {
         />
       </div>
 
+      <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-stone-200 bg-[#FAF7F2]/70 px-4 py-3 text-xs text-stone-700">
+        <input
+          type="checkbox"
+          checked={requiresToken}
+          onChange={(e) => setRequiresToken(e.target.checked)}
+          className="mt-0.5"
+        />
+        <span>
+          <strong className="block text-stone-800">
+            Exigir enlace personal (/i/:token) y cupo estricto
+          </strong>
+          <span className="text-[11px] text-stone-500">
+            Desactivado (recomendado para Boda Civil): el enlace general sigue abierto y los links personalizados solo muestran el nombre y prellenan la confirmación. Activado (recomendado para Boda Religiosa): solo se accede con enlace personal y se limita el máximo de personas a los cupos asignados.
+          </span>
+        </span>
+      </label>
+
       <div>
         <label className="mb-2 block text-xs font-medium text-stone-600">
           Diseño y paleta de color
@@ -306,6 +437,126 @@ export function EventSettingsTab({ event, onUpdated }: EventSettingsTabProps) {
             placeholder="Ej. Tu presencia es nuestro mejor regalo..."
             className="w-full rounded-xl border border-stone-200 bg-[#FAF7F2]/60 px-3.5 py-2 text-sm outline-none focus:border-[#B89B72] focus:bg-white"
           />
+        </div>
+      </div>
+
+      {/* Padres, Testigos y Padrinos */}
+      <div className="space-y-4 border-t border-stone-200 pt-6">
+        <div className="flex items-start gap-2.5">
+          <Users className="mt-0.5 h-5 w-5 shrink-0 text-[#8C7250]" />
+          <div>
+            <h3 className="font-serif text-xl text-stone-800">
+              Padres, Testigos y Padrinos
+            </h3>
+            <p className="text-xs text-stone-500">
+              Agrega, edita o reordena los nombres. Los grupos vacíos no se muestran en la invitación.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {HONOREE_GROUPS.map((group) => {
+            const members = honorees.filter((item) => item.role === group.role);
+            return (
+              <div
+                key={group.role}
+                className="space-y-3 rounded-2xl border border-stone-200 bg-[#FAF7F2]/60 p-4"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-stone-700">
+                      {group.title}
+                    </h4>
+                    <p className="text-[11px] text-stone-500">
+                      {group.description}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleAddHonoree(group.role)}
+                    className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-stone-300 bg-white px-2.5 py-1 text-[11px] font-medium text-stone-700 transition hover:bg-stone-100"
+                  >
+                    <Plus className="h-3 w-3" />
+                    <span>Agregar</span>
+                  </button>
+                </div>
+
+                {members.length === 0 ? (
+                  <p className="text-[11px] italic text-stone-400">
+                    Sin nombres registrados.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {members.map((member, idx) => (
+                      <div
+                        key={member.localId}
+                        className="space-y-1.5 rounded-xl border border-stone-200 bg-white p-2.5"
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            maxLength={120}
+                            value={member.fullName}
+                            onChange={(e) =>
+                              handleUpdateHonoree(
+                                member.localId,
+                                'fullName',
+                                e.target.value,
+                              )
+                            }
+                            placeholder="Nombre completo"
+                            className="min-w-0 flex-1 rounded-lg border border-stone-200 bg-[#FAF7F2]/50 px-2.5 py-1.5 text-xs outline-none focus:border-[#B89B72] focus:bg-white"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleMoveHonoree(member.localId, -1)
+                            }
+                            disabled={idx === 0}
+                            aria-label="Subir"
+                            className="cursor-pointer rounded-md p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-700 disabled:opacity-30"
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleMoveHonoree(member.localId, 1)}
+                            disabled={idx === members.length - 1}
+                            aria-label="Bajar"
+                            className="cursor-pointer rounded-md p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-700 disabled:opacity-30"
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveHonoree(member.localId)}
+                            aria-label="Eliminar"
+                            className="cursor-pointer rounded-md p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        <input
+                          type="text"
+                          maxLength={80}
+                          value={member.label}
+                          onChange={(e) =>
+                            handleUpdateHonoree(
+                              member.localId,
+                              'label',
+                              e.target.value,
+                            )
+                          }
+                          placeholder={group.labelPlaceholder}
+                          className="w-full rounded-lg border border-stone-200 bg-[#FAF7F2]/30 px-2.5 py-1 text-[11px] text-stone-600 outline-none focus:border-[#B89B72] focus:bg-white"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
 

@@ -1,15 +1,16 @@
 import { motion } from 'framer-motion';
 import { ChevronDown, Sparkles } from 'lucide-react';
-import type { PublicEvent } from '../lib/api';
+import type { PublicEvent, PublicGuestGroup } from '../lib/api';
 import type { ThemePreset } from '../lib/theme';
 import { CornerBotanical, FloralDivider } from './FloralOrnament';
 
 interface HeroSectionProps {
   event: PublicEvent;
   theme: ThemePreset;
+  guestGroup?: PublicGuestGroup | null;
 }
 
-export function HeroSection({ event, theme }: HeroSectionProps) {
+export function HeroSection({ event, theme, guestGroup }: HeroSectionProps) {
   const formattedDate = new Intl.DateTimeFormat('es-PE', {
     weekday: 'long',
     day: 'numeric',
@@ -62,6 +63,25 @@ export function HeroSection({ event, theme }: HeroSectionProps) {
         <p className={`font-serif text-lg italic ${theme.accentTextClass}`}>
           ¡Nos casamos!
         </p>
+
+        {guestGroup && (
+          <div className="mx-auto inline-flex flex-col items-center rounded-2xl border border-[#DFD5C5] bg-white/85 px-6 py-2.5 shadow-xs backdrop-blur-sm">
+            <span
+              className={`text-[10px] uppercase tracking-[0.24em] ${theme.accentTextClass}`}
+            >
+              Con especial cariño para
+            </span>
+            <span className="mt-0.5 font-serif text-xl text-stone-800">
+              {guestGroup.groupName}
+            </span>
+            {event.requiresToken && (
+              <span className="mt-0.5 text-[11px] text-stone-500">
+                Pase válido para {guestGroup.maxGuests}{' '}
+                {guestGroup.maxGuests === 1 ? 'persona' : 'personas'}
+              </span>
+            )}
+          </div>
+        )}
 
         <p className="text-sm leading-relaxed text-stone-600 sm:text-base">
           {event.welcomeMessage ||

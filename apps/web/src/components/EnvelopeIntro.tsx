@@ -1,20 +1,24 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Heart } from 'lucide-react';
-import type { PublicEvent } from '../lib/api';
+import type { PublicEvent, PublicGuestGroup } from '../lib/api';
 import { BotanicalAmbientBackground } from './BotanicalAmbientBackground';
 import { CornerBotanical } from './FloralOrnament';
 import { StarfieldBackground } from './StarfieldBackground';
 
 interface EnvelopeIntroProps {
   event: PublicEvent;
+  guestGroup?: PublicGuestGroup | null;
   variant?: 'light' | 'dark' | 'royal';
+  onOpenStart?: () => void;
   onOpenComplete: () => void;
 }
 
 export function EnvelopeIntro({
   event,
+  guestGroup,
   variant = 'light',
+  onOpenStart,
   onOpenComplete,
 }: EnvelopeIntroProps) {
   const [isOpening, setIsOpening] = useState(false);
@@ -23,6 +27,7 @@ export function EnvelopeIntro({
 
   function handleOpen() {
     if (isOpening) return;
+    onOpenStart?.();
     setIsOpening(true);
     window.setTimeout(() => {
       onOpenComplete();
@@ -112,7 +117,7 @@ export function EnvelopeIntro({
           {event.title}
         </p>
         <h1
-          className={`mb-8 font-serif text-3xl sm:text-4xl ${
+          className={`${guestGroup ? 'mb-3' : 'mb-8'} font-serif text-3xl sm:text-4xl ${
             isDark
               ? 'text-stone-100'
               : isRoyal
@@ -122,6 +127,27 @@ export function EnvelopeIntro({
         >
           Tienes una invitación
         </h1>
+
+        {guestGroup && (
+          <div
+            className={`mb-7 rounded-full border px-5 py-2 backdrop-blur-xs ${
+              isDark
+                ? 'border-[#D4AF37]/40 bg-[#0F1624]/80 text-[#F3E5AB]'
+                : isRoyal
+                  ? 'border-[#C7A972]/60 bg-white/90 text-[#1E466E]'
+                  : 'border-[#D8CBB8] bg-white/90 text-stone-800'
+            }`}
+          >
+            <p
+              className={`text-[10px] uppercase tracking-[0.22em] ${subtitleClass}`}
+            >
+              Para
+            </p>
+            <p className="font-serif text-lg font-medium sm:text-xl">
+              {guestGroup.groupName}
+            </p>
+          </div>
+        )}
 
         <button
           type="button"
@@ -182,7 +208,9 @@ export function EnvelopeIntro({
                   isDark ? 'text-slate-400' : 'text-stone-500'
                 }`}
               >
-                Ceremonia Civil
+                {event.type === 'CIVIL'
+                  ? 'Ceremonia Civil'
+                  : 'Ceremonia Religiosa'}
               </span>
             </motion.div>
 

@@ -14,6 +14,7 @@ services:
       ADMIN_NAME: ${ADMIN_NAME:-Administrador}
       STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
       UPLOAD_DIR: /app/uploads
+      PRIVATE_UPLOAD_DIR: /app/private-uploads
       PUBLIC_API_URL: ${PUBLIC_API_URL:-}
       R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
       R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
@@ -23,14 +24,21 @@ services:
       GOOGLE_SERVICE_ACCOUNT_EMAIL: ${GOOGLE_SERVICE_ACCOUNT_EMAIL:-}
       GOOGLE_PRIVATE_KEY: ${GOOGLE_PRIVATE_KEY:-}
       GOOGLE_SHEET_RANGE: ${GOOGLE_SHEET_RANGE:-A:I}
+      GOOGLE_GIFTS_SHEET_RANGE: ${GOOGLE_GIFTS_SHEET_RANGE:-Regalos!A:L}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-}
       NOTIFY_EMAIL_TO: ${NOTIFY_EMAIL_TO:-}
+      MP_ACCESS_TOKEN: ${MP_ACCESS_TOKEN:-}
+      MP_PUBLIC_KEY: ${MP_PUBLIC_KEY:-}
+      MP_WEBHOOK_SECRET: ${MP_WEBHOOK_SECRET:-}
+      MP_SANDBOX: ${MP_SANDBOX:-false}
+      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-}
     volumes:
       - uploads_data:/app/uploads
+      - private_uploads_data:/app/private-uploads
     expose:
       - "3001"
 
@@ -44,3 +52,4 @@ services:
 
 volumes:
   uploads_data:
+  private_uploads_data:

@@ -1,9 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Download, RefreshCw } from 'lucide-react';
-import { fetchAdminRsvps, type AdminRsvpsResponse } from '../../lib/api';
+import { Download, RefreshCw, Trash2 } from 'lucide-react';
+import {
+  deleteAdminRsvp,
+  fetchAdminRsvps,
+  type AdminRsvpsResponse,
+  type UserRole,
+} from '../../lib/api';
 
 interface RsvpsTabProps {
   eventSlug: string;
+  userRole: UserRole;
 }
 
 function escapeCsvCell(value: string | number | null | undefined): string {
@@ -14,10 +20,29 @@ function escapeCsvCell(value: string | number | null | undefined): string {
   return str;
 }
 
-export function RsvpsTab({ eventSlug }: RsvpsTabProps) {
+export function RsvpsTab({ eventSlug, userRole }: RsvpsTabProps) {
   const [data, setData] = useState<AdminRsvpsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  async function handleDelete(id: string, name: string) {
+    if (
+      !window.confirm(
+        `¿Eliminar la confirmación de "${name}"? Esta acción no se puede deshacer.`,
+      )
+    ) {
+      return;
+    }
+    setError(null);
+    try {
+      await deleteAdminRsvp(id);
+      await load();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Error eliminando confirmación',
+      );
+    }
+  }
 
   async function load() {
     setLoading(true);
@@ -159,6 +184,11 @@ export function RsvpsTab({ eventSlug }: RsvpsTabProps) {
                       <th className="py-2.5 pr-4 font-medium">Contacto</th>
                       <th className="py-2.5 pr-4 font-medium">Notas / Mensaje</th>
                       <th className="py-2.5 font-medium">Sheets</th>
+                      {userRole === 'ADMIN' && (
+                        <th className="py-2.5 pl-3 text-right font-medium">
+                          Acción
+                        </th>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-stone-100">
@@ -166,6 +196,11 @@ export function RsvpsTab({ eventSlug }: RsvpsTabProps) {
                       <tr key={r.id} className="align-top">
                         <td className="py-3 pr-4 font-medium text-stone-800">
                           <div>{r.fullName}</div>
+                          {r.guestGroup && (
+                            <div className="mt-0.5 text-[10px] font-normal text-[#8C7250]">
+                              Enlace: {r.guestGroup.groupName}
+                            </div>
+                          )}
                           {r.companionNames && (
                             <div className="mt-0.5 text-[11px] font-normal text-stone-500">
                               Acomp: {r.companionNames}
@@ -220,6 +255,19 @@ export function RsvpsTab({ eventSlug }: RsvpsTabProps) {
                             </span>
                           )}
                         </td>
+                        {userRole === 'ADMIN' && (
+                          <td className="py-3 pl-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(r.id, r.fullName)}
+                              title="Eliminar confirmación (solo ADMIN)"
+                              aria-label="Eliminar confirmación"
+                              className="cursor-pointer rounded-md p-1.5 text-stone-400 hover:bg-rose-50 hover:text-rose-600"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>

@@ -1,15 +1,22 @@
 import {
+  BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, RsvpStatus } from '@prisma/client';
+import { randomBytes } from 'node:crypto';
 import { GoogleSheetsService } from '../integrations/google-sheets.service';
 import { MailService } from '../integrations/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
 import { CreateRsvpDto } from './dto/create-rsvp.dto';
+import {
+  CreateGuestGroupDto,
+  UpdateGuestGroupDto,
+} from './dto/guest-group.dto';
 import { UpdateEventDto } from './dto/update-event.dto';
 
 @Injectable()
@@ -40,6 +47,9 @@ export class EventsService {
         mapUrl: true,
         dressCode: true,
         coverImageUrl: true,
+        venueImageUrl: true,
+        backgroundMusicUrl: true,
+        backgroundMusicTitle: true,
         themePreset: true,
         requiresToken: true,
         photos: {
@@ -48,6 +58,16 @@ export class EventsService {
             id: true,
             url: true,
             caption: true,
+          },
+        },
+        honorees: {
+          orderBy: [{ role: 'asc' }, { sortOrder: 'asc' }, { createdAt: 'asc' }],
+          select: {
+            id: true,
+            role: true,
+            fullName: true,
+            label: true,
+            sortOrder: true,
           },
         },
       },
@@ -75,6 +95,7 @@ export class EventsService {
           select: {
             responses: true,
             photos: true,
+            guestGroups: true,
           },
         },
       },
@@ -95,6 +116,16 @@ export class EventsService {
             createdAt: true,
           },
         },
+        honorees: {
+          orderBy: [{ role: 'asc' }, { sortOrder: 'asc' }, { createdAt: 'asc' }],
+          select: {
+            id: true,
+            role: true,
+            fullName: true,
+            label: true,
+            sortOrder: true,
+          },
+        },
       },
     });
 
@@ -111,55 +142,106 @@ export class EventsService {
       throw new NotFoundException(`Evento "${slug}" no encontrado`);
     }
 
-    return this.prisma.event.update({
-      where: { slug },
-      data: {
-        title: dto.title?.trim(),
-        coupleNames: dto.coupleNames?.trim(),
-        welcomeMessage:
-          dto.welcomeMessage === undefined
-            ? undefined
-            : dto.welcomeMessage?.trim() || null,
-        storyText:
-          dto.storyText === undefined
-            ? undefined
-            : dto.storyText?.trim() || null,
-        giftInfo:
-          dto.giftInfo === undefined
-            ? undefined
-            : dto.giftInfo?.trim() || null,
-        eventDate: dto.eventDate ? new Date(dto.eventDate) : undefined,
-        venueName: dto.venueName?.trim(),
-        venueAddress: dto.venueAddress?.trim(),
-        mapUrl:
-          dto.mapUrl === undefined ? undefined : dto.mapUrl?.trim() || null,
-        dressCode:
-          dto.dressCode === undefined
-            ? undefined
-            : dto.dressCode?.trim() || null,
-        themePreset: dto.themePreset,
-        whatsappNumber:
-          dto.whatsappNumber === undefined
-            ? undefined
-            : dto.whatsappNumber?.trim() || null,
-        googleSheetId:
-          dto.googleSheetId === undefined
-            ? undefined
-            : dto.googleSheetId?.trim() || null,
-        isActive: dto.isActive,
-      },
-      include: {
-        photos: {
-          orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-          select: {
-            id: true,
-            url: true,
-            caption: true,
-            sortOrder: true,
-            createdAt: true,
+    return this.prisma.$transaction(async (tx) => {
+      if (dto.honorees !== undefined) {
+        await tx.eventHonoree.deleteMany({
+          where: { eventId: existing.id },
+        });
+
+        const counters = new Map<string, number>();
+        const cleanHonorees = dto.honorees
+          .map((item) => ({
+            role: item.role,
+            fullName: item.fullName.trim(),
+            label: item.label?.trim() || null,
+          }))
+          .filter((item) => item.fullName.length > 0)
+          .map((item) => {
+            const sortOrder = counters.get(item.role) ?? 0;
+            counters.set(item.role, sortOrder + 1);
+            return {
+              eventId: existing.id,
+              role: item.role,
+              fullName: item.fullName,
+              label: item.label,
+              sortOrder,
+            };
+          });
+
+        if (cleanHonorees.length > 0) {
+          await tx.eventHonoree.createMany({ data: cleanHonorees });
+        }
+      }
+
+      return tx.event.update({
+        where: { slug },
+        data: {
+          title: dto.title?.trim(),
+          coupleNames: dto.coupleNames?.trim(),
+          welcomeMessage:
+            dto.welcomeMessage === undefined
+              ? undefined
+              : dto.welcomeMessage?.trim() || null,
+          storyText:
+            dto.storyText === undefined
+              ? undefined
+              : dto.storyText?.trim() || null,
+          giftInfo:
+            dto.giftInfo === undefined
+              ? undefined
+              : dto.giftInfo?.trim() || null,
+          eventDate: dto.eventDate ? new Date(dto.eventDate) : undefined,
+          venueName: dto.venueName?.trim(),
+          venueAddress: dto.venueAddress?.trim(),
+          mapUrl:
+            dto.mapUrl === undefined ? undefined : dto.mapUrl?.trim() || null,
+          dressCode:
+            dto.dressCode === undefined
+              ? undefined
+              : dto.dressCode?.trim() || null,
+          themePreset: dto.themePreset,
+          whatsappNumber:
+            dto.whatsappNumber === undefined
+              ? undefined
+              : dto.whatsappNumber?.trim() || null,
+          googleSheetId:
+            dto.googleSheetId === undefined
+              ? undefined
+              : dto.googleSheetId?.trim() || null,
+          backgroundMusicTitle:
+            dto.backgroundMusicTitle === undefined
+              ? undefined
+              : dto.backgroundMusicTitle?.trim() || null,
+          requiresToken: dto.requiresToken,
+          isActive: dto.isActive,
+        },
+        include: {
+          photos: {
+            orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+            select: {
+              id: true,
+              url: true,
+              caption: true,
+              sortOrder: true,
+              createdAt: true,
+            },
+          },
+          honorees: {
+            orderBy: [
+              { role: 'asc' },
+              { sortOrder: 'asc' },
+              { createdAt: 'asc' },
+            ],
+            select: {
+              id: true,
+              role: true,
+              fullName: true,
+              label: true,
+              sortOrder: true,
+            },
           },
         },
-      },
+      });
     });
   }
 
@@ -212,6 +294,125 @@ export class EventsService {
       select: {
         slug: true,
         coverImageUrl: true,
+      },
+    });
+  }
+
+  async uploadVenueImage(slug: string, file: Express.Multer.File) {
+    const event = await this.prisma.event.findUnique({ where: { slug } });
+    if (!event) {
+      throw new NotFoundException(`Evento "${slug}" no encontrado`);
+    }
+
+    const uploaded = await this.storageService.uploadImage(
+      file,
+      `events/${slug}/venue`,
+    );
+
+    const updated = await this.prisma.event.update({
+      where: { slug },
+      data: {
+        venueImageUrl: uploaded.url,
+        venueStorageKey: uploaded.storageKey,
+      },
+      select: {
+        slug: true,
+        venueImageUrl: true,
+      },
+    });
+
+    if (event.venueStorageKey) {
+      await this.storageService.deleteImage(event.venueStorageKey);
+    }
+
+    return updated;
+  }
+
+  async deleteVenueImage(slug: string) {
+    const event = await this.prisma.event.findUnique({ where: { slug } });
+    if (!event) {
+      throw new NotFoundException(`Evento "${slug}" no encontrado`);
+    }
+
+    if (event.venueStorageKey) {
+      await this.storageService.deleteImage(event.venueStorageKey);
+    }
+
+    return this.prisma.event.update({
+      where: { slug },
+      data: {
+        venueImageUrl: null,
+        venueStorageKey: null,
+      },
+      select: {
+        slug: true,
+        venueImageUrl: true,
+      },
+    });
+  }
+
+  async uploadBackgroundMusic(
+    slug: string,
+    file: Express.Multer.File,
+    title?: string,
+  ) {
+    const event = await this.prisma.event.findUnique({ where: { slug } });
+    if (!event) {
+      throw new NotFoundException(`Evento "${slug}" no encontrado`);
+    }
+
+    const uploaded = await this.storageService.uploadAudio(
+      file,
+      `events/${slug}/audio`,
+    );
+
+    const cleanTitle =
+      title?.trim() ||
+      file.originalname.replace(/\.[^/.]+$/, '').slice(0, 120) ||
+      null;
+
+    const updated = await this.prisma.event.update({
+      where: { slug },
+      data: {
+        backgroundMusicUrl: uploaded.url,
+        backgroundMusicStorageKey: uploaded.storageKey,
+        backgroundMusicTitle: cleanTitle,
+      },
+      select: {
+        slug: true,
+        backgroundMusicUrl: true,
+        backgroundMusicTitle: true,
+      },
+    });
+
+    if (event.backgroundMusicStorageKey) {
+      await this.storageService.deleteImage(event.backgroundMusicStorageKey);
+    }
+
+    return updated;
+  }
+
+  async deleteBackgroundMusic(slug: string) {
+    const event = await this.prisma.event.findUnique({ where: { slug } });
+    if (!event) {
+      throw new NotFoundException(`Evento "${slug}" no encontrado`);
+    }
+
+    if (event.backgroundMusicStorageKey) {
+      await this.storageService.deleteImage(event.backgroundMusicStorageKey);
+    }
+
+    return this.prisma.event.update({
+      where: { slug },
+      data: {
+        backgroundMusicUrl: null,
+        backgroundMusicStorageKey: null,
+        backgroundMusicTitle: null,
+      },
+      select: {
+        slug: true,
+        backgroundMusicUrl: true,
+        backgroundMusicTitle: true,
       },
     });
   }
@@ -291,6 +492,12 @@ export class EventsService {
         sheetSynced: true,
         sheetSyncError: true,
         createdAt: true,
+        guestGroup: {
+          select: {
+            id: true,
+            groupName: true,
+          },
+        },
       },
     });
 
@@ -329,6 +536,7 @@ export class EventsService {
         venueAddress: true,
         whatsappNumber: true,
         googleSheetId: true,
+        requiresToken: true,
       },
     });
 
@@ -336,40 +544,98 @@ export class EventsService {
       throw new NotFoundException(`Evento "${slug}" no encontrado`);
     }
 
+    let guestGroup: {
+      id: string;
+      groupName: string;
+      maxGuests: number;
+    } | null = null;
+
+    const cleanToken = dto.inviteToken?.trim();
+    if (cleanToken) {
+      const foundGroup = await this.prisma.guestGroup.findUnique({
+        where: { inviteToken: cleanToken },
+        select: {
+          id: true,
+          eventId: true,
+          groupName: true,
+          maxGuests: true,
+          responses: {
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: { id: true, fullName: true },
+          },
+        },
+      });
+
+      if (!foundGroup || foundGroup.eventId !== event.id) {
+        throw new NotFoundException('El enlace personal no es válido.');
+      }
+
+      if (foundGroup.responses.length > 0) {
+        throw new ConflictException(
+          `Ya registramos una respuesta para "${foundGroup.groupName}". Si necesitas modificar algún dato, avísanos por WhatsApp.`,
+        );
+      }
+
+      guestGroup = {
+        id: foundGroup.id,
+        groupName: foundGroup.groupName,
+        maxGuests: foundGroup.maxGuests,
+      };
+    } else if (event.requiresToken) {
+      throw new ForbiddenException(
+        'Esta invitación requiere abrir tu enlace personal enviado por los novios.',
+      );
+    }
+
     const fullName = dto.fullName.trim();
     const phone = dto.phone?.trim() || null;
     const email = dto.email?.trim().toLowerCase() || null;
 
-    const duplicateChecks: Prisma.RsvpResponseWhereInput[] = [
-      { fullName: { equals: fullName, mode: 'insensitive' } },
-    ];
-    if (email) {
-      duplicateChecks.push({ email: { equals: email, mode: 'insensitive' } });
-    }
-    if (phone && phone.replace(/\D/g, '').length >= 6) {
-      duplicateChecks.push({ phone });
-    }
+    if (!guestGroup) {
+      const duplicateChecks: Prisma.RsvpResponseWhereInput[] = [
+        { fullName: { equals: fullName, mode: 'insensitive' } },
+      ];
+      if (email) {
+        duplicateChecks.push({ email: { equals: email, mode: 'insensitive' } });
+      }
+      if (phone && phone.replace(/\D/g, '').length >= 6) {
+        duplicateChecks.push({ phone });
+      }
 
-    const existingRsvp = await this.prisma.rsvpResponse.findFirst({
-      where: {
-        eventId: event.id,
-        OR: duplicateChecks,
-      },
-      select: { id: true, fullName: true },
-    });
+      const existingRsvp = await this.prisma.rsvpResponse.findFirst({
+        where: {
+          eventId: event.id,
+          OR: duplicateChecks,
+        },
+        select: { id: true, fullName: true },
+      });
 
-    if (existingRsvp) {
-      throw new ConflictException(
-        `Ya registramos una respuesta para "${existingRsvp.fullName}". Si necesitas modificar tu asistencia o cantidad de personas, avísanos por WhatsApp.`,
-      );
+      if (existingRsvp) {
+        throw new ConflictException(
+          `Ya registramos una respuesta para "${existingRsvp.fullName}". Si necesitas modificar tu asistencia o cantidad de personas, avísanos por WhatsApp.`,
+        );
+      }
     }
 
     const guestCount =
       dto.status === RsvpStatus.CONFIRMED ? (dto.guestCount ?? 1) : 0;
 
+    if (
+      event.requiresToken &&
+      guestGroup &&
+      dto.status === RsvpStatus.CONFIRMED &&
+      guestCount > guestGroup.maxGuests
+    ) {
+      throw new BadRequestException(
+        `Tu invitación tiene un cupo máximo de ${guestGroup.maxGuests} ${guestGroup.maxGuests === 1 ? 'persona' : 'personas'}.`,
+      );
+    }
+
     const rsvp = await this.prisma.rsvpResponse.create({
       data: {
         eventId: event.id,
+        guestGroupId: guestGroup?.id ?? null,
         fullName,
         phone,
         email,
@@ -513,5 +779,271 @@ export class EventsService {
         : `¡Hola ${params.coupleNames}! Soy ${params.fullName}, lamentablemente no podré acompañarlos en ${params.eventTitle}, pero les envío mis mejores deseos.`;
 
     return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+  }
+
+  // ==========================================================
+  // Invitaciones Personalizadas (GuestGroup — Slice 7A)
+  // ==========================================================
+
+  private generateInviteToken(): string {
+    return randomBytes(6).toString('base64url');
+  }
+
+  async getPublicInviteByToken(token: string) {
+    const cleanToken = token.trim();
+    const group = await this.prisma.guestGroup.findUnique({
+      where: { inviteToken: cleanToken },
+      select: {
+        id: true,
+        inviteToken: true,
+        groupName: true,
+        maxGuests: true,
+        tableNumber: true,
+        event: {
+          select: {
+            slug: true,
+            type: true,
+            title: true,
+            coupleNames: true,
+            welcomeMessage: true,
+            storyText: true,
+            giftInfo: true,
+            eventDate: true,
+            venueName: true,
+            venueAddress: true,
+            mapUrl: true,
+            dressCode: true,
+            coverImageUrl: true,
+            venueImageUrl: true,
+            backgroundMusicUrl: true,
+            backgroundMusicTitle: true,
+            themePreset: true,
+            requiresToken: true,
+            isActive: true,
+            photos: {
+              orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+              select: { id: true, url: true, caption: true },
+            },
+            honorees: {
+              orderBy: [
+                { role: 'asc' },
+                { sortOrder: 'asc' },
+                { createdAt: 'asc' },
+              ],
+              select: {
+                id: true,
+                role: true,
+                fullName: true,
+                label: true,
+                sortOrder: true,
+              },
+            },
+          },
+        },
+        responses: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: {
+            id: true,
+            fullName: true,
+            status: true,
+            guestCount: true,
+            createdAt: true,
+          },
+        },
+      },
+    });
+
+    if (!group || !group.event.isActive) {
+      throw new NotFoundException('Invitación personalizada no encontrada.');
+    }
+
+    const { isActive: _isActive, ...publicEvent } = group.event;
+    const latestRsvp = group.responses[0] ?? null;
+
+    return {
+      event: publicEvent,
+      guestGroup: {
+        id: group.id,
+        inviteToken: group.inviteToken,
+        groupName: group.groupName,
+        maxGuests: group.maxGuests,
+        tableNumber: group.tableNumber,
+        alreadyResponded: Boolean(latestRsvp),
+        existingRsvp: latestRsvp,
+      },
+    };
+  }
+
+  async listGuestGroups(slug: string) {
+    const event = await this.prisma.event.findUnique({
+      where: { slug },
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        coupleNames: true,
+        requiresToken: true,
+      },
+    });
+    if (!event) {
+      throw new NotFoundException(`Evento "${slug}" no encontrado`);
+    }
+
+    const groups = await this.prisma.guestGroup.findMany({
+      where: { eventId: event.id },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        responses: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: {
+            id: true,
+            fullName: true,
+            status: true,
+            guestCount: true,
+            createdAt: true,
+          },
+        },
+      },
+    });
+
+    const mapped = groups.map((g) => {
+      const latestRsvp = g.responses[0] ?? null;
+      return {
+        id: g.id,
+        inviteToken: g.inviteToken,
+        invitePath: `/i/${g.inviteToken}`,
+        groupName: g.groupName,
+        phone: g.phone,
+        maxGuests: g.maxGuests,
+        tableNumber: g.tableNumber,
+        createdAt: g.createdAt,
+        latestRsvp,
+      };
+    });
+
+    const confirmedGroups = mapped.filter(
+      (g) => g.latestRsvp?.status === RsvpStatus.CONFIRMED,
+    );
+    const declinedGroups = mapped.filter(
+      (g) => g.latestRsvp?.status === RsvpStatus.DECLINED,
+    );
+    const pendingGroups = mapped.filter((g) => !g.latestRsvp);
+
+    return {
+      event: {
+        slug: event.slug,
+        title: event.title,
+        coupleNames: event.coupleNames,
+        requiresToken: event.requiresToken,
+      },
+      summary: {
+        totalGroups: mapped.length,
+        confirmedGroups: confirmedGroups.length,
+        declinedGroups: declinedGroups.length,
+        pendingGroups: pendingGroups.length,
+        totalAllocatedSeats: mapped.reduce((sum, g) => sum + g.maxGuests, 0),
+        totalConfirmedSeats: confirmedGroups.reduce(
+          (sum, g) => sum + (g.latestRsvp?.guestCount ?? 0),
+          0,
+        ),
+      },
+      guests: mapped,
+    };
+  }
+
+  async createGuestGroup(slug: string, dto: CreateGuestGroupDto) {
+    const event = await this.prisma.event.findUnique({
+      where: { slug },
+      select: { id: true },
+    });
+    if (!event) {
+      throw new NotFoundException(`Evento "${slug}" no encontrado`);
+    }
+
+    const token = this.generateInviteToken();
+    const created = await this.prisma.guestGroup.create({
+      data: {
+        eventId: event.id,
+        inviteToken: token,
+        groupName: dto.groupName.trim(),
+        phone: dto.phone?.trim() || null,
+        maxGuests: dto.maxGuests ?? 1,
+        tableNumber: dto.tableNumber?.trim() || null,
+      },
+    });
+
+    return {
+      ...created,
+      invitePath: `/i/${created.inviteToken}`,
+      latestRsvp: null,
+    };
+  }
+
+  async updateGuestGroup(id: string, dto: UpdateGuestGroupDto) {
+    const existing = await this.prisma.guestGroup.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundException('Invitado no encontrado');
+    }
+
+    const updated = await this.prisma.guestGroup.update({
+      where: { id },
+      data: {
+        groupName: dto.groupName?.trim(),
+        phone:
+          dto.phone === undefined ? undefined : dto.phone?.trim() || null,
+        maxGuests: dto.maxGuests,
+        tableNumber:
+          dto.tableNumber === undefined
+            ? undefined
+            : dto.tableNumber?.trim() || null,
+      },
+    });
+
+    return {
+      ...updated,
+      invitePath: `/i/${updated.inviteToken}`,
+    };
+  }
+
+  async regenerateGuestGroupToken(id: string) {
+    const existing = await this.prisma.guestGroup.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundException('Invitado no encontrado');
+    }
+
+    const updated = await this.prisma.guestGroup.update({
+      where: { id },
+      data: { inviteToken: this.generateInviteToken() },
+    });
+
+    return {
+      ...updated,
+      invitePath: `/i/${updated.inviteToken}`,
+    };
+  }
+
+  async deleteGuestGroup(id: string) {
+    const existing = await this.prisma.guestGroup.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundException('Invitado no encontrado');
+    }
+
+    await this.prisma.guestGroup.delete({ where: { id } });
+    return { deleted: true, id };
+  }
+
+  async deleteRsvp(id: string) {
+    const existing = await this.prisma.rsvpResponse.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+    if (!existing) {
+      throw new NotFoundException('Confirmación no encontrada');
+    }
+
+    await this.prisma.rsvpResponse.delete({ where: { id } });
+    return { deleted: true, id };
   }
 }

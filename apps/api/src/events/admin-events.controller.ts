@@ -53,6 +53,39 @@ export class AdminEventsController {
     return this.eventsService.deleteCoverImage(slug);
   }
 
+  @Post(':slug/venue-image')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 8 * 1024 * 1024 } }),
+  )
+  uploadVenueImage(
+    @Param('slug') slug: string,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.eventsService.uploadVenueImage(slug, file);
+  }
+
+  @Delete(':slug/venue-image')
+  deleteVenueImage(@Param('slug') slug: string) {
+    return this.eventsService.deleteVenueImage(slug);
+  }
+
+  @Post(':slug/music')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 15 * 1024 * 1024 } }),
+  )
+  uploadMusic(
+    @Param('slug') slug: string,
+    @UploadedFile() file: Express.Multer.File,
+    @Body('title') title?: string,
+  ) {
+    return this.eventsService.uploadBackgroundMusic(slug, file, title);
+  }
+
+  @Delete(':slug/music')
+  deleteMusic(@Param('slug') slug: string) {
+    return this.eventsService.deleteBackgroundMusic(slug);
+  }
+
   @Post(':slug/photos')
   @UseInterceptors(FileInterceptor('file'))
   uploadPhoto(
@@ -71,5 +104,11 @@ export class AdminEventsController {
   @Get(':slug/rsvps')
   listRsvps(@Param('slug') slug: string) {
     return this.eventsService.listEventRsvps(slug);
+  }
+
+  @Delete('rsvps/:rsvpId')
+  @Roles(UserRole.ADMIN)
+  deleteRsvp(@Param('rsvpId') rsvpId: string) {
+    return this.eventsService.deleteRsvp(rsvpId);
   }
 }

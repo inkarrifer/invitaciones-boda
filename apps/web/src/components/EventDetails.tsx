@@ -154,6 +154,20 @@ export function EventDetails({ event, theme }: EventDetailsProps) {
             </div>
           )}
         </div>
+
+        {event.venueImageUrl && (
+          <div className="relative mt-7 overflow-hidden rounded-2xl border border-[#DFD5C5] bg-[#FAF7F2]">
+            <img
+              src={event.venueImageUrl}
+              alt={event.venueName}
+              loading="lazy"
+              className="aspect-[16/9] w-full object-cover"
+            />
+            <p className="px-4 py-2 text-center text-xs text-stone-600">
+              {event.venueName}
+            </p>
+          </div>
+        )}
       </div>
     </motion.section>
   );

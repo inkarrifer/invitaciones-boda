@@ -1,17 +1,39 @@
-import { ConflictException } from '@nestjs/common';
-import { RsvpStatus } from '@prisma/client';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
+import { HonoreeRole, RsvpStatus } from '@prisma/client';
 import { EventsService } from './events.service';
 
 describe('EventsService', () => {
+  const mockTx = {
+    eventHonoree: {
+      deleteMany: jest.fn(),
+      createMany: jest.fn(),
+    },
+    event: {
+      update: jest.fn(),
+    },
+  };
+
   const mockPrisma = {
     event: {
       findFirst: jest.fn(),
+      findUnique: jest.fn(),
+    },
+    eventHonoree: mockTx.eventHonoree,
+    guestGroup: {
+      findUnique: jest.fn(),
     },
     rsvpResponse: {
       findFirst: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
     },
+    $transaction: jest.fn(
+      (fn: (tx: typeof mockTx) => Promise<unknown>) => fn(mockTx),
+    ),
   };
 
   const mockSheets = {
@@ -163,5 +185,152 @@ describe('EventsService', () => {
       }),
     ).rejects.toThrow(ConflictException);
     expect(mockPrisma.rsvpResponse.create).not.toHaveBeenCalled();
+  });
+
+  it('replaces honorees cleanly inside a transaction and orders per role', async () => {
+    mockPrisma.event.findUnique.mockResolvedValue({
+      id: 'ev1',
+      slug: 'boda-civil',
+    });
+    mockTx.event.update.mockResolvedValue({
+      id: 'ev1',
+      slug: 'boda-civil',
+      honorees: [],
+      photos: [],
+    });
+
+    await service.updateEvent('boda-civil', {
+      honorees: [
+        { role: HonoreeRole.BRIDE_PARENT, fullName: '  Yeni Maldonado  ' },
+        { role: HonoreeRole.BRIDE_PARENT, fullName: '   ' },
+        { role: HonoreeRole.BRIDE_PARENT, fullName: 'Francisco Chipana' },
+        {
+          role: HonoreeRole.GODPARENT,
+          fullName: 'Juan y Rosa',
+          label: 'Padrinos de aros',
+        },
+      ],
+    });
+
+    expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(mockTx.eventHonoree.deleteMany).toHaveBeenCalledWith({
+      where: { eventId: 'ev1' },
+    });
+    expect(mockTx.eventHonoree.createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          eventId: 'ev1',
+          role: HonoreeRole.BRIDE_PARENT,
+          fullName: 'Yeni Maldonado',
+          label: null,
+          sortOrder: 0,
+        },
+        {
+          eventId: 'ev1',
+          role: HonoreeRole.BRIDE_PARENT,
+          fullName: 'Francisco Chipana',
+          label: null,
+          sortOrder: 1,
+        },
+        {
+          eventId: 'ev1',
+          role: HonoreeRole.GODPARENT,
+          fullName: 'Juan y Rosa',
+          label: 'Padrinos de aros',
+          sortOrder: 0,
+        },
+      ],
+    });
+  });
+
+  it('allows exceeding maxGuests in flexible mode (requiresToken = false) while linking guestGroupId', async () => {
+    mockPrisma.event.findFirst.mockResolvedValue({
+      id: 'ev1',
+      slug: 'boda-civil',
+      title: 'Nuestra Boda Civil',
+      coupleNames: 'Ana & Luis',
+      eventDate: new Date('2027-01-25T16:00:00-05:00'),
+      venueName: 'Municipalidad',
+      venueAddress: 'Av. Central 100',
+      whatsappNumber: null,
+      googleSheetId: null,
+      requiresToken: false,
+    });
+    mockPrisma.guestGroup.findUnique.mockResolvedValue({
+      id: 'gg1',
+      eventId: 'ev1',
+      groupName: 'Familia Pérez',
+      maxGuests: 2,
+      responses: [],
+    });
+    mockPrisma.rsvpResponse.create.mockResolvedValue({
+      id: 'rsvp-flex',
+      fullName: 'Familia Pérez',
+      phone: null,
+      email: null,
+      status: RsvpStatus.CONFIRMED,
+      guestCount: 3,
+      companionNames: null,
+      dietaryNotes: null,
+      messageToCouple: null,
+      createdAt: new Date(),
+    });
+    mockSheets.appendRsvpRow.mockResolvedValue({ synced: false });
+    mockMail.sendRsvpNotification.mockResolvedValue(false);
+    mockMail.sendGuestConfirmation.mockResolvedValue(false);
+
+    const res = await service.createRsvp('boda-civil', {
+      fullName: 'Familia Pérez',
+      status: RsvpStatus.CONFIRMED,
+      guestCount: 3,
+      inviteToken: 'tok12345',
+    });
+
+    expect(res.id).toBe('rsvp-flex');
+    expect(mockPrisma.rsvpResponse.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ guestGroupId: 'gg1', guestCount: 3 }),
+      }),
+    );
+  });
+
+  it('enforces token and maxGuests in strict mode (requiresToken = true)', async () => {
+    mockPrisma.event.findFirst.mockResolvedValue({
+      id: 'ev2',
+      slug: 'boda-religiosa',
+      title: 'Boda Religiosa',
+      coupleNames: 'Ana & Luis',
+      eventDate: new Date('2027-04-10T18:00:00-05:00'),
+      venueName: 'Iglesia',
+      venueAddress: 'Plaza Mayor',
+      whatsappNumber: null,
+      googleSheetId: null,
+      requiresToken: true,
+    });
+
+    await expect(
+      service.createRsvp('boda-religiosa', {
+        fullName: 'Sin Token',
+        status: RsvpStatus.CONFIRMED,
+        guestCount: 1,
+      }),
+    ).rejects.toThrow(ForbiddenException);
+
+    mockPrisma.guestGroup.findUnique.mockResolvedValue({
+      id: 'gg2',
+      eventId: 'ev2',
+      groupName: 'Familia Gómez',
+      maxGuests: 2,
+      responses: [],
+    });
+
+    await expect(
+      service.createRsvp('boda-religiosa', {
+        fullName: 'Familia Gómez',
+        status: RsvpStatus.CONFIRMED,
+        guestCount: 3,
+        inviteToken: 'tok99999',
+      }),
+    ).rejects.toThrow(BadRequestException);
   });
 });

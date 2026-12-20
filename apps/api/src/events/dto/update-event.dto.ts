@@ -1,11 +1,36 @@
+import { HonoreeRole } from '@prisma/client';
+import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
+  IsEnum,
   IsIn,
   IsISO8601,
+  IsNotEmpty,
   IsOptional,
   IsString,
   MaxLength,
+  ValidateNested,
 } from 'class-validator';
+
+export class EventHonoreeDto {
+  @IsEnum(HonoreeRole, {
+    message:
+      'Rol inválido (usa BRIDE_PARENT, GROOM_PARENT, WITNESS o GODPARENT)',
+  })
+  role!: HonoreeRole;
+
+  @IsString()
+  @IsNotEmpty({ message: 'El nombre no puede estar vacío' })
+  @MaxLength(120)
+  fullName!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  label?: string | null;
+}
 
 export class UpdateEventDto {
   @IsOptional()
@@ -77,4 +102,22 @@ export class UpdateEventDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  requiresToken?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  backgroundMusicTitle?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(40, {
+    message: 'Se permiten hasta 40 nombres entre padres, testigos y padrinos',
+  })
+  @ValidateNested({ each: true })
+  @Type(() => EventHonoreeDto)
+  honorees?: EventHonoreeDto[];
 }

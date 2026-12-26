@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   Post,
+  Query,
   UploadedFile,
   UseGuards,
   UseInterceptors,
@@ -67,7 +68,12 @@ export class GiftsController {
   getContributionStatus(
     @Param('slug') slug: string,
     @Param('contributionId') contributionId: string,
+    @Query('paymentId') paymentId?: string,
   ) {
-    return this.giftsService.getPublicContributionStatus(slug, contributionId);
+    return this.giftsService.getPublicContributionStatus(
+      slug,
+      contributionId,
+      paymentId,
+    );
   }
 }

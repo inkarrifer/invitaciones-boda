@@ -1012,26 +1012,128 @@ export class GiftsService {
     }
   }
 
-  async getPublicContributionStatus(slug: string, contributionId: string) {
-    const contribution = await this.prisma.giftContribution.findFirst({
+  async getPublicContributionStatus(
+    slug: string,
+    contributionId: string,
+    paymentId?: string,
+  ) {
+    let contribution = await this.prisma.giftContribution.findFirst({
       where: {
         id: contributionId,
         event: { slug, isActive: true },
       },
-      select: {
-        id: true,
-        status: true,
-        methodType: true,
-        amount: true,
-        currency: true,
-        gatewayStatus: true,
-        paidAt: true,
+      include: {
         giftItem: { select: { title: true } },
+        event: {
+          select: { title: true, coupleNames: true, googleSheetId: true },
+        },
+        paymentMethod: { select: { label: true } },
       },
     });
 
     if (!contribution) {
       throw new NotFoundException('Aporte no encontrado');
+    }
+
+    // Respaldo seguro: si el webhook aún no llegó pero MP envió payment_id en la URL de retorno,
+    // consultamos directamente a la API oficial de Mercado Pago antes de actualizar estado.
+    const cleanPaymentId = paymentId?.trim();
+    if (
+      cleanPaymentId &&
+      /^\d+$/.test(cleanPaymentId) &&
+      contribution.methodType === PaymentMethodType.CARD_GATEWAY &&
+      contribution.status !== ContributionStatus.APPROVED &&
+      this.paymentGatewayService.isConfigured(PaymentProvider.MERCADOPAGO_PRO)
+    ) {
+      try {
+        const payment = await this.paymentGatewayService.fetchPayment(
+          PaymentProvider.MERCADOPAGO_PRO,
+          cleanPaymentId,
+        );
+        if (payment.externalReference === contribution.id) {
+          let nextStatus = payment.mappedStatus;
+          if (nextStatus === ContributionStatus.APPROVED) {
+            const expectedAmount = new Prisma.Decimal(contribution.amount);
+            const paidAmount = new Prisma.Decimal(payment.amount);
+            if (
+              payment.currency !== contribution.currency ||
+              paidAmount.plus('0.01').lessThan(expectedAmount)
+            ) {
+              nextStatus = ContributionStatus.PENDING_VERIFICATION;
+            }
+          }
+
+          const becameApproved = nextStatus === ContributionStatus.APPROVED;
+
+          const prevMeta =
+            contribution.gatewayMetadata &&
+            typeof contribution.gatewayMetadata === 'object' &&
+            !Array.isArray(contribution.gatewayMetadata)
+              ? (contribution.gatewayMetadata as Record<string, unknown>)
+              : {};
+
+          const updated = await this.prisma.giftContribution.update({
+            where: { id: contribution.id },
+            data: {
+              gatewayPaymentId: payment.paymentId,
+              gatewayStatus: payment.rawStatus,
+              status: nextStatus,
+              paidAt:
+                nextStatus === ContributionStatus.APPROVED
+                  ? (payment.paidAt ?? contribution.paidAt ?? new Date())
+                  : contribution.paidAt,
+              expiresAt: null,
+              gatewayMetadata: {
+                ...prevMeta,
+                ...payment.metadata,
+              } as Prisma.InputJsonValue,
+            },
+            include: {
+              giftItem: { select: { title: true } },
+              event: {
+                select: {
+                  title: true,
+                  coupleNames: true,
+                  googleSheetId: true,
+                },
+              },
+              paymentMethod: { select: { label: true } },
+            },
+          });
+          contribution = updated;
+
+          if (becameApproved) {
+            void this.dispatchGiftNotifications({
+              contributionId: updated.id,
+              googleSheetId: updated.event.googleSheetId,
+              createdAt: updated.createdAt,
+              eventTitle: updated.event.title,
+              coupleNames: updated.event.coupleNames,
+              giftTitle: updated.giftItem.title,
+              guestName: updated.guestName,
+              guestEmail: updated.guestEmail,
+              guestPhone: updated.guestPhone,
+              amount: new Prisma.Decimal(updated.amount).toNumber(),
+              currency: updated.currency,
+              methodLabel:
+                updated.paymentMethod?.label || 'Tarjeta (Mercado Pago)',
+              status: nextStatus,
+              operationCode: payment.paymentId,
+              message: updated.message,
+              hasReceipt: false,
+              notifyCouple: true,
+              sendThankYouToGuest: true,
+              syncSheet: true,
+            });
+          }
+        }
+      } catch (err) {
+        this.logger.warn(
+          `No se pudo sincronizar estado MP desde retorno (${cleanPaymentId}): ${
+            err instanceof Error ? err.message : 'error'
+          }`,
+        );
+      }
     }
 
     return {

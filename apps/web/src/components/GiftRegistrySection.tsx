@@ -122,6 +122,8 @@ export function GiftRegistrySection({
   useEffect(() => {
     const giftPayment = searchParams.get('giftPayment');
     const contributionId = searchParams.get('contributionId');
+    const mpPaymentId =
+      searchParams.get('payment_id') || searchParams.get('collection_id');
     if (!giftPayment || !contributionId) return;
 
     let cancelled = false;
@@ -138,6 +140,7 @@ export function GiftRegistrySection({
           const info = await fetchPublicContributionStatus(
             event.slug,
             contributionId,
+            mpPaymentId,
           );
           if (cancelled) return;
           setReturnModal({
@@ -177,8 +180,21 @@ export function GiftRegistrySection({
   function closeReturnModal() {
     setReturnModal(null);
     const next = new URLSearchParams(searchParams);
-    next.delete('giftPayment');
-    next.delete('contributionId');
+    [
+      'giftPayment',
+      'contributionId',
+      'payment_id',
+      'collection_id',
+      'collection_status',
+      'status',
+      'preference_id',
+      'external_reference',
+      'payment_type',
+      'merchant_order_id',
+      'site_id',
+      'processing_mode',
+      'merchant_account_id',
+    ].forEach((key) => next.delete(key));
     setSearchParams(next, { replace: true });
   }
 

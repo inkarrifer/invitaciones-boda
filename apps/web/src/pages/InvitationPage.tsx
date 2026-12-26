@@ -33,7 +33,11 @@ export function InvitationPage() {
   const [guestGroup, setGuestGroup] = useState<PublicGuestGroup | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [envelopeOpened, setEnvelopeOpened] = useState(false);
+  const [envelopeOpened, setEnvelopeOpened] = useState(() =>
+    Boolean(
+      searchParams.get('giftPayment') && searchParams.get('contributionId'),
+    ),
+  );
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isMusicPlaying, setIsMusicPlaying] = useState(false);
 

@@ -1031,9 +1031,13 @@ export async function createCardCheckout(
 export async function fetchPublicContributionStatus(
   slug: string,
   contributionId: string,
+  paymentId?: string | null,
 ): Promise<PublicContributionStatusResponse> {
+  const query = paymentId
+    ? `?paymentId=${encodeURIComponent(paymentId)}`
+    : '';
   const res = await fetch(
-    `${API_BASE}/api/events/${encodeURIComponent(slug)}/gifts/contributions/${encodeURIComponent(contributionId)}/status`,
+    `${API_BASE}/api/events/${encodeURIComponent(slug)}/gifts/contributions/${encodeURIComponent(contributionId)}/status${query}`,
   );
   if (!res.ok) {
     throw new Error(

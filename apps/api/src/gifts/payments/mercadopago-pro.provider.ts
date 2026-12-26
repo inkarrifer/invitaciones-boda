@@ -203,9 +203,9 @@ export class MercadoPagoProProvider implements PaymentGatewayProvider {
     }
 
     const data = (await response.json()) as MpPreferenceResponse;
-    const checkoutUrl = this.isSandbox
-      ? data.sandbox_init_point || data.init_point
-      : data.init_point || data.sandbox_init_point;
+    // Mercado Pago recomienda usar siempre `init_point` incluso con credenciales de prueba;
+    // `sandbox_init_point` es legacy y suele devolver "Oh, no, algo anduvo mal.".
+    const checkoutUrl = data.init_point || data.sandbox_init_point;
 
     if (!checkoutUrl) {
       throw new BadGatewayException(

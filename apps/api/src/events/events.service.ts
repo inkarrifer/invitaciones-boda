@@ -8,6 +8,17 @@ import {
 } from '@nestjs/common';
 import { Prisma, RsvpStatus } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
+import {
+  buildTemplateCsv,
+  buildTemplateXlsx,
+  normalizePhoneDigits,
+  normalizeTextKey,
+  parseSpreadsheetFile,
+  pickFirstValue,
+  type BulkImportRowResult,
+  type BulkImportSummary,
+  type TemplateColumn,
+} from '../common/spreadsheet.util';
 import { GoogleSheetsService } from '../integrations/google-sheets.service';
 import { MailService } from '../integrations/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -46,10 +57,20 @@ export class EventsService {
         venueAddress: true,
         mapUrl: true,
         dressCode: true,
+        dressCodeNote: true,
+        quoteText: true,
+        quoteAuthor: true,
         coverImageUrl: true,
         venueImageUrl: true,
+        hasSeparateReception: true,
+        receptionDate: true,
+        receptionVenueName: true,
+        receptionVenueAddress: true,
+        receptionMapUrl: true,
+        receptionImageUrl: true,
         backgroundMusicUrl: true,
         backgroundMusicTitle: true,
+        showMusicTitle: true,
         themePreset: true,
         requiresToken: true,
         photos: {
@@ -199,6 +220,37 @@ export class EventsService {
             dto.dressCode === undefined
               ? undefined
               : dto.dressCode?.trim() || null,
+          dressCodeNote:
+            dto.dressCodeNote === undefined
+              ? undefined
+              : dto.dressCodeNote?.trim() || null,
+          quoteText:
+            dto.quoteText === undefined
+              ? undefined
+              : dto.quoteText?.trim() || null,
+          quoteAuthor:
+            dto.quoteAuthor === undefined
+              ? undefined
+              : dto.quoteAuthor?.trim() || null,
+          hasSeparateReception: dto.hasSeparateReception,
+          receptionDate:
+            dto.receptionDate === undefined
+              ? undefined
+              : dto.receptionDate
+                ? new Date(dto.receptionDate)
+                : null,
+          receptionVenueName:
+            dto.receptionVenueName === undefined
+              ? undefined
+              : dto.receptionVenueName?.trim() || null,
+          receptionVenueAddress:
+            dto.receptionVenueAddress === undefined
+              ? undefined
+              : dto.receptionVenueAddress?.trim() || null,
+          receptionMapUrl:
+            dto.receptionMapUrl === undefined
+              ? undefined
+              : dto.receptionMapUrl?.trim() || null,
           themePreset: dto.themePreset,
           whatsappNumber:
             dto.whatsappNumber === undefined
@@ -212,6 +264,7 @@ export class EventsService {
             dto.backgroundMusicTitle === undefined
               ? undefined
               : dto.backgroundMusicTitle?.trim() || null,
+          showMusicTitle: dto.showMusicTitle,
           requiresToken: dto.requiresToken,
           isActive: dto.isActive,
         },
@@ -347,6 +400,59 @@ export class EventsService {
       select: {
         slug: true,
         venueImageUrl: true,
+      },
+    });
+  }
+
+  async uploadReceptionImage(slug: string, file: Express.Multer.File) {
+    const event = await this.prisma.event.findUnique({ where: { slug } });
+    if (!event) {
+      throw new NotFoundException(`Evento "${slug}" no encontrado`);
+    }
+
+    const uploaded = await this.storageService.uploadImage(
+      file,
+      `events/${slug}/reception`,
+    );
+
+    const updated = await this.prisma.event.update({
+      where: { slug },
+      data: {
+        receptionImageUrl: uploaded.url,
+        receptionStorageKey: uploaded.storageKey,
+      },
+      select: {
+        slug: true,
+        receptionImageUrl: true,
+      },
+    });
+
+    if (event.receptionStorageKey) {
+      await this.storageService.deleteImage(event.receptionStorageKey);
+    }
+
+    return updated;
+  }
+
+  async deleteReceptionImage(slug: string) {
+    const event = await this.prisma.event.findUnique({ where: { slug } });
+    if (!event) {
+      throw new NotFoundException(`Evento "${slug}" no encontrado`);
+    }
+
+    if (event.receptionStorageKey) {
+      await this.storageService.deleteImage(event.receptionStorageKey);
+    }
+
+    return this.prisma.event.update({
+      where: { slug },
+      data: {
+        receptionImageUrl: null,
+        receptionStorageKey: null,
+      },
+      select: {
+        slug: true,
+        receptionImageUrl: true,
       },
     });
   }
@@ -622,7 +728,6 @@ export class EventsService {
       dto.status === RsvpStatus.CONFIRMED ? (dto.guestCount ?? 1) : 0;
 
     if (
-      event.requiresToken &&
       guestGroup &&
       dto.status === RsvpStatus.CONFIRMED &&
       guestCount > guestGroup.maxGuests
@@ -813,10 +918,20 @@ export class EventsService {
             venueAddress: true,
             mapUrl: true,
             dressCode: true,
+            dressCodeNote: true,
+            quoteText: true,
+            quoteAuthor: true,
             coverImageUrl: true,
             venueImageUrl: true,
+            hasSeparateReception: true,
+            receptionDate: true,
+            receptionVenueName: true,
+            receptionVenueAddress: true,
+            receptionMapUrl: true,
+            receptionImageUrl: true,
             backgroundMusicUrl: true,
             backgroundMusicTitle: true,
+            showMusicTitle: true,
             themePreset: true,
             requiresToken: true,
             isActive: true,
@@ -1045,5 +1160,242 @@ export class EventsService {
 
     await this.prisma.rsvpResponse.delete({ where: { id } });
     return { deleted: true, id };
+  }
+
+  private static readonly GUEST_IMPORT_COLUMNS: TemplateColumn[] = [
+    { header: 'Nombre', key: 'groupName', width: 32 },
+    { header: 'Telefono', key: 'phone', width: 18 },
+    { header: 'Cupos', key: 'maxGuests', width: 12 },
+    { header: 'Mesa', key: 'tableNumber', width: 14 },
+  ];
+
+  async getGuestsImportTemplate(format: 'xlsx' | 'csv' = 'xlsx') {
+    const exampleRows = [
+      {
+        groupName: 'Familia Pérez Gómez',
+        phone: '999888777',
+        maxGuests: 4,
+        tableNumber: 'Mesa 1',
+      },
+      {
+        groupName: 'María Fernández',
+        phone: '988777666',
+        maxGuests: 2,
+        tableNumber: 'Mesa 2',
+      },
+    ];
+
+    if (format === 'csv') {
+      return {
+        buffer: Buffer.from(
+          buildTemplateCsv(EventsService.GUEST_IMPORT_COLUMNS, exampleRows),
+          'utf-8',
+        ),
+        mimeType: 'text/csv; charset=utf-8',
+        filename: 'plantilla-invitados.csv',
+      };
+    }
+
+    const buffer = await buildTemplateXlsx(
+      'Invitados',
+      EventsService.GUEST_IMPORT_COLUMNS,
+      exampleRows,
+    );
+    return {
+      buffer,
+      mimeType:
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      filename: 'plantilla-invitados.xlsx',
+    };
+  }
+
+  private async evaluateGuestImportRows(
+    eventId: string,
+    file: Express.Multer.File,
+  ) {
+    const rawRows = await parseSpreadsheetFile(file);
+    const existingGuests = await this.prisma.guestGroup.findMany({
+      where: { eventId },
+      select: { groupName: true, phone: true },
+    });
+
+    const existingNames = new Set(
+      existingGuests.map((g) => normalizeTextKey(g.groupName)),
+    );
+    const existingPhones = new Set(
+      existingGuests
+        .map((g) => normalizePhoneDigits(g.phone))
+        .filter((d) => d.length >= 6),
+    );
+    const seenNames = new Set<string>();
+    const seenPhones = new Set<string>();
+
+    const rows: BulkImportRowResult<{
+      groupName: string;
+      phone: string | null;
+      maxGuests: number;
+      tableNumber: string | null;
+    }>[] = [];
+
+    for (const raw of rawRows) {
+      const groupName = pickFirstValue(raw.values, [
+        'nombre',
+        'group_name',
+        'groupname',
+        'invitado',
+        'familia',
+        'nombre_invitado',
+        'nombre_o_familia',
+      ]).trim();
+      const phone =
+        pickFirstValue(raw.values, [
+          'telefono',
+          'celular',
+          'whatsapp',
+          'phone',
+        ]).trim() || null;
+      const maxGuestsRaw = pickFirstValue(raw.values, [
+        'cupos',
+        'personas',
+        'max_guests',
+        'maxguests',
+        'asientos',
+        'invitados',
+        'pases',
+      ]).trim();
+      const tableNumber =
+        pickFirstValue(raw.values, [
+          'mesa',
+          'table_number',
+          'tablenumber',
+          'nro_mesa',
+          'numero_mesa',
+        ]).trim() || null;
+
+      let maxGuests = 1;
+      const errors: string[] = [];
+
+      if (!groupName) {
+        errors.push('El nombre es obligatorio');
+      } else if (groupName.length > 120) {
+        errors.push('El nombre excede 120 caracteres');
+      }
+
+      if (phone && phone.length > 30) {
+        errors.push('El teléfono excede 30 caracteres');
+      }
+
+      if (maxGuestsRaw) {
+        const parsed = Number(maxGuestsRaw);
+        if (!Number.isInteger(parsed) || parsed < 1 || parsed > 20) {
+          errors.push('Cupos debe ser un entero entre 1 y 20');
+        } else {
+          maxGuests = parsed;
+        }
+      }
+
+      if (tableNumber && tableNumber.length > 40) {
+        errors.push('Mesa excede 40 caracteres');
+      }
+
+      const data = { groupName, phone, maxGuests, tableNumber };
+
+      if (errors.length > 0) {
+        rows.push({
+          rowNumber: raw.rowNumber,
+          status: 'error',
+          message: errors.join('. '),
+          data,
+        });
+        continue;
+      }
+
+      const nameKey = normalizeTextKey(groupName);
+      const phoneKey = normalizePhoneDigits(phone);
+      const isDupName = existingNames.has(nameKey) || seenNames.has(nameKey);
+      const isDupPhone =
+        phoneKey.length >= 6 &&
+        (existingPhones.has(phoneKey) || seenPhones.has(phoneKey));
+
+      if (isDupName || isDupPhone) {
+        rows.push({
+          rowNumber: raw.rowNumber,
+          status: 'duplicate',
+          message: isDupName
+            ? 'Ya existe un invitado con ese nombre'
+            : 'Ya existe un invitado con ese teléfono',
+          data,
+        });
+        continue;
+      }
+
+      seenNames.add(nameKey);
+      if (phoneKey.length >= 6) seenPhones.add(phoneKey);
+
+      rows.push({ rowNumber: raw.rowNumber, status: 'new', data });
+    }
+
+    const summary: BulkImportSummary = {
+      total: rows.length,
+      newCount: rows.filter((r) => r.status === 'new').length,
+      duplicateCount: rows.filter((r) => r.status === 'duplicate').length,
+      errorCount: rows.filter((r) => r.status === 'error').length,
+    };
+
+    return { summary, rows };
+  }
+
+  async previewGuestsImport(slug: string, file: Express.Multer.File) {
+    const event = await this.prisma.event.findUnique({
+      where: { slug },
+      select: { id: true },
+    });
+    if (!event) {
+      throw new NotFoundException(`Evento "${slug}" no encontrado`);
+    }
+
+    return this.evaluateGuestImportRows(event.id, file);
+  }
+
+  async commitGuestsImport(slug: string, file: Express.Multer.File) {
+    const event = await this.prisma.event.findUnique({
+      where: { slug },
+      select: { id: true },
+    });
+    if (!event) {
+      throw new NotFoundException(`Evento "${slug}" no encontrado`);
+    }
+
+    const preview = await this.evaluateGuestImportRows(event.id, file);
+    const toCreate = preview.rows.filter((r) => r.status === 'new');
+
+    if (toCreate.length === 0) {
+      return {
+        importedCount: 0,
+        skippedDuplicates: preview.summary.duplicateCount,
+        errorCount: preview.summary.errorCount,
+        summary: preview.summary,
+      };
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.guestGroup.createMany({
+        data: toCreate.map((row) => ({
+          eventId: event.id,
+          inviteToken: this.generateInviteToken(),
+          groupName: row.data.groupName,
+          phone: row.data.phone,
+          maxGuests: row.data.maxGuests,
+          tableNumber: row.data.tableNumber,
+        })),
+      });
+    });
+
+    return {
+      importedCount: toCreate.length,
+      skippedDuplicates: preview.summary.duplicateCount,
+      errorCount: preview.summary.errorCount,
+      summary: preview.summary,
+    };
   }
 }

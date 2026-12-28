@@ -4,6 +4,7 @@ interface MusicPlayerProps {
   audioRef: React.RefObject<HTMLAudioElement | null>;
   src: string;
   title?: string | null;
+  showTitle?: boolean;
   isPlaying: boolean;
   onPlayingChange: (playing: boolean) => void;
   variant: 'light' | 'midnight' | 'royal';
@@ -13,6 +14,7 @@ export function MusicPlayer({
   audioRef,
   src,
   title,
+  showTitle = false,
   isPlaying,
   onPlayingChange,
   variant,
@@ -65,9 +67,11 @@ export function MusicPlayer({
         <Music2
           className={`h-3.5 w-3.5 ${iconAccent} ${isPlaying ? 'animate-pulse' : 'opacity-70'}`}
         />
-        <span className="max-w-[120px] truncate hidden sm:inline">
-          {title || 'Música'}
-        </span>
+        {showTitle && (
+          <span className="max-w-[120px] truncate hidden sm:inline">
+            {title || 'Música'}
+          </span>
+        )}
         {isPlaying ? (
           <Pause className="h-3.5 w-3.5" />
         ) : (

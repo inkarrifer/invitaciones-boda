@@ -55,6 +55,42 @@ export class AdminGiftsController {
     return this.giftsService.createGiftItem(slug, dto);
   }
 
+  @Get('events/:slug/gifts/items/import/template')
+  async downloadGiftsTemplate(
+    @Query('format') format: string | undefined,
+    @Res() res: Response,
+  ) {
+    const targetFormat = format === 'csv' ? 'csv' : 'xlsx';
+    const { buffer, mimeType, filename } =
+      await this.giftsService.getGiftsImportTemplate(targetFormat);
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(buffer);
+  }
+
+  @Post('events/:slug/gifts/items/import/preview')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }),
+  )
+  previewGiftsImport(
+    @Param('slug') slug: string,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.giftsService.previewGiftsImport(slug, file);
+  }
+
+  @Post('events/:slug/gifts/items/import/commit')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }),
+  )
+  commitGiftsImport(
+    @Param('slug') slug: string,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.giftsService.commitGiftsImport(slug, file);
+  }
+
   @Patch('gifts/items/:id')
   updateItem(@Param('id') id: string, @Body() dto: UpdateGiftItemDto) {
     return this.giftsService.updateGiftItem(id, dto);

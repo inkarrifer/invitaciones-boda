@@ -83,10 +83,61 @@ export class UpdateEventDto {
   dressCode?: string | null;
 
   @IsOptional()
-  @IsIn(['champagne', 'olive', 'blush', 'midnight-gold', 'royal-blue'], {
-    message:
-      'Tema inválido (usa champagne, olive, blush, midnight-gold o royal-blue)',
-  })
+  @IsString()
+  @MaxLength(240)
+  dressCodeNote?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(400)
+  quoteText?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  quoteAuthor?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  hasSeparateReception?: boolean;
+
+  @IsOptional()
+  @IsISO8601(
+    {},
+    { message: 'La fecha y hora de recepción debe ser ISO-8601 válida' },
+  )
+  receptionDate?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  receptionVenueName?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(250)
+  receptionVenueAddress?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  receptionMapUrl?: string | null;
+
+  @IsOptional()
+  @IsIn(
+    [
+      'champagne',
+      'olive',
+      'blush',
+      'midnight-gold',
+      'royal-blue',
+      'royal-botanical',
+    ],
+    {
+      message:
+        'Tema inválido (usa champagne, olive, blush, midnight-gold, royal-blue o royal-botanical)',
+    },
+  )
   themePreset?: string;
 
   @IsOptional()
@@ -111,6 +162,10 @@ export class UpdateEventDto {
   @IsString()
   @MaxLength(120)
   backgroundMusicTitle?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  showMusicTitle?: boolean;
 
   @IsOptional()
   @IsArray()

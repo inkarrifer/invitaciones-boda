@@ -3,6 +3,7 @@ import {
   Check,
   Copy,
   ExternalLink,
+  FileSpreadsheet,
   MessageCircle,
   Pencil,
   Plus,
@@ -13,14 +14,19 @@ import {
   X,
 } from 'lucide-react';
 import {
+  commitGuestsImport,
   createAdminGuest,
   deleteAdminGuest,
+  downloadGuestsImportTemplate,
   fetchAdminGuests,
+  previewGuestsImport,
   regenerateAdminGuestToken,
   updateAdminGuest,
   type AdminGuestGroupItem,
   type AdminGuestsResponse,
+  type GuestImportRowData,
 } from '../../lib/api';
+import { BulkImportModal } from './BulkImportModal';
 
 interface GuestsTabProps {
   eventSlug: string;
@@ -35,6 +41,7 @@ export function GuestsTab({ eventSlug }: GuestsTabProps) {
   const [search, setSearch] = useState('');
 
   const [showForm, setShowForm] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [groupName, setGroupName] = useState('');
   const [phone, setPhone] = useState('');
@@ -212,14 +219,24 @@ export function GuestsTab({ eventSlug }: GuestsTabProps) {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={startNew}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-stone-800 px-4 py-2 text-xs font-medium text-white hover:bg-stone-700"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          <span>Agregar invitado</span>
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setShowImportModal(true)}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-medium text-stone-700 hover:bg-[#FAF7F2]"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5 text-[#1E466E]" />
+            <span>Importar Excel/CSV</span>
+          </button>
+          <button
+            type="button"
+            onClick={startNew}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-stone-800 px-4 py-2 text-xs font-medium text-white hover:bg-stone-700"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Agregar invitado</span>
+          </button>
+        </div>
       </div>
 
       {/* KPIs */}
@@ -276,10 +293,15 @@ export function GuestsTab({ eventSlug }: GuestsTabProps) {
       )}
 
       {showForm && (
-        <form
-          onSubmit={handleSubmit}
-          className="space-y-4 rounded-3xl border border-stone-200 bg-white p-6 shadow-sm"
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+          onClick={() => setShowForm(false)}
         >
+          <form
+            onSubmit={handleSubmit}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl space-y-4 rounded-3xl border border-stone-200 bg-white p-6 shadow-2xl"
+          >
           <div className="flex items-center justify-between">
             <h3 className="font-serif text-xl text-stone-800">
               {editingId ? 'Editar invitado' : 'Nuevo invitado o familia'}
@@ -366,7 +388,8 @@ export function GuestsTab({ eventSlug }: GuestsTabProps) {
               Cancelar
             </button>
           </div>
-        </form>
+          </form>
+        </div>
       )}
 
       {/* Buscador */}
@@ -499,6 +522,29 @@ export function GuestsTab({ eventSlug }: GuestsTabProps) {
             );
           })}
         </div>
+      )}
+
+      {showImportModal && (
+        <BulkImportModal<GuestImportRowData>
+          title="Importar invitados desde Excel/CSV"
+          description="Genera automáticamente los enlaces personales /i/:token y omite duplicados por nombre o teléfono."
+          columns={[
+            { label: 'Nombre', render: (d) => d.groupName || '—' },
+            { label: 'Teléfono', render: (d) => d.phone ?? '—' },
+            { label: 'Cupos', render: (d) => String(d.maxGuests) },
+            { label: 'Mesa', render: (d) => d.tableNumber ?? '—' },
+          ]}
+          onClose={() => setShowImportModal(false)}
+          onDownloadTemplate={(format) =>
+            downloadGuestsImportTemplate(eventSlug, format)
+          }
+          onPreview={(file) => previewGuestsImport(eventSlug, file)}
+          onCommit={(file) => commitGuestsImport(eventSlug, file)}
+          onImported={async (res) => {
+            await load();
+            notify(`Se importaron ${res.importedCount} invitados.`);
+          }}
+        />
       )}
     </div>
   );

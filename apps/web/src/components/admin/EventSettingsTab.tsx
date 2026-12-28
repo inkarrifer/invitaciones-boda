@@ -77,6 +77,26 @@ export function EventSettingsTab({ event, onUpdated }: EventSettingsTabProps) {
   const [venueAddress, setVenueAddress] = useState(event.venueAddress);
   const [mapUrl, setMapUrl] = useState(event.mapUrl ?? '');
   const [dressCode, setDressCode] = useState(event.dressCode ?? '');
+  const [dressCodeNote, setDressCodeNote] = useState(
+    event.dressCodeNote ?? '',
+  );
+  const [quoteText, setQuoteText] = useState(event.quoteText ?? '');
+  const [quoteAuthor, setQuoteAuthor] = useState(event.quoteAuthor ?? '');
+  const [hasSeparateReception, setHasSeparateReception] = useState(
+    Boolean(event.hasSeparateReception),
+  );
+  const [receptionDate, setReceptionDate] = useState(() =>
+    event.receptionDate ? toDatetimeLocalValue(event.receptionDate) : '',
+  );
+  const [receptionVenueName, setReceptionVenueName] = useState(
+    event.receptionVenueName ?? '',
+  );
+  const [receptionVenueAddress, setReceptionVenueAddress] = useState(
+    event.receptionVenueAddress ?? '',
+  );
+  const [receptionMapUrl, setReceptionMapUrl] = useState(
+    event.receptionMapUrl ?? '',
+  );
   const [whatsappNumber, setWhatsappNumber] = useState(
     event.whatsappNumber ?? '',
   );
@@ -163,6 +183,16 @@ export function EventSettingsTab({ event, onUpdated }: EventSettingsTabProps) {
         venueAddress,
         mapUrl: mapUrl || null,
         dressCode: dressCode || null,
+        dressCodeNote: dressCodeNote.trim() || null,
+        quoteText: quoteText.trim() || null,
+        quoteAuthor: quoteAuthor.trim() || null,
+        hasSeparateReception,
+        receptionDate: receptionDate
+          ? new Date(receptionDate).toISOString()
+          : null,
+        receptionVenueName: receptionVenueName.trim() || null,
+        receptionVenueAddress: receptionVenueAddress.trim() || null,
+        receptionMapUrl: receptionMapUrl.trim() || null,
         whatsappNumber: whatsappNumber || null,
         googleSheetId: googleSheetId || null,
         welcomeMessage: welcomeMessage || null,
@@ -253,6 +283,50 @@ export function EventSettingsTab({ event, onUpdated }: EventSettingsTabProps) {
             className="w-full rounded-xl border border-stone-200 bg-[#FAF7F2]/60 px-3.5 py-2 text-sm outline-none focus:border-[#B89B72] focus:bg-white"
           />
         </div>
+        <div className="sm:col-span-2">
+          <label className="mb-1 block text-xs font-medium text-stone-600">
+            Nota breve de vestimenta (opcional)
+          </label>
+          <input
+            type="text"
+            maxLength={240}
+            value={dressCodeNote}
+            onChange={(e) => setDressCodeNote(e.target.value)}
+            placeholder="Ej. Agradecemos evitar el blanco, marfil o los colores reservados para los novios."
+            className="w-full rounded-xl border border-stone-200 bg-[#FAF7F2]/60 px-3.5 py-2 text-sm outline-none focus:border-[#B89B72] focus:bg-white"
+          />
+        </div>
+        <div className="sm:col-span-2 rounded-2xl border border-stone-200 bg-[#FAF7F2]/50 p-4 space-y-3">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-stone-600">
+              Cita bíblica o frase especial (opcional)
+            </label>
+            <textarea
+              rows={2}
+              maxLength={400}
+              value={quoteText}
+              onChange={(e) => setQuoteText(e.target.value)}
+              placeholder="Ej. El amor es paciente, es bondadoso... todo lo espera, todo lo soporta."
+              className="w-full resize-none rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-[#B89B72]"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-stone-600">
+              Referencia / autor de la frase (opcional)
+            </label>
+            <input
+              type="text"
+              maxLength={120}
+              value={quoteAuthor}
+              onChange={(e) => setQuoteAuthor(e.target.value)}
+              placeholder="Ej. 1 Corintios 13:4-7"
+              className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-[#B89B72]"
+            />
+          </div>
+          <p className="text-[11px] text-stone-500">
+            Se muestra con tipografía elegante en cursiva entre la cuenta regresiva y la sección de Familias.
+          </p>
+        </div>
         <div>
           <label className="mb-1 block text-xs font-medium text-stone-600">
             Lugar (nombre)
@@ -301,6 +375,91 @@ export function EventSettingsTab({ event, onUpdated }: EventSettingsTabProps) {
             className="w-full rounded-xl border border-stone-200 bg-[#FAF7F2]/60 px-3.5 py-2 text-sm outline-none focus:border-[#B89B72] focus:bg-white"
           />
         </div>
+      </div>
+
+      <div className="rounded-2xl border border-stone-200 bg-[#FAF7F2]/50 p-4 sm:p-5">
+        <label className="flex cursor-pointer items-start gap-3 text-xs text-stone-700">
+          <input
+            type="checkbox"
+            checked={hasSeparateReception}
+            onChange={(e) => setHasSeparateReception(e.target.checked)}
+            className="mt-0.5"
+          />
+          <span>
+            <strong className="block text-sm text-stone-800">
+              La recepción / fiesta es en otro lugar
+            </strong>
+            <span className="text-[11px] text-stone-500">
+              Actívalo si la ceremonia y la recepción se realizan en locales distintos. Si se mantiene apagado, la invitación muestra un solo lugar como hasta ahora.
+            </span>
+          </span>
+        </label>
+
+        {hasSeparateReception && (
+          <div className="mt-4 grid grid-cols-1 gap-4 border-t border-stone-200 pt-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-stone-600">
+                Recepción (nombre del local)
+              </label>
+              <input
+                type="text"
+                value={receptionVenueName}
+                onChange={(e) => setReceptionVenueName(e.target.value)}
+                placeholder="Ej. Salón Imperial"
+                className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-[#B89B72]"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-stone-600">
+                Dirección de la recepción
+              </label>
+              <input
+                type="text"
+                value={receptionVenueAddress}
+                onChange={(e) => setReceptionVenueAddress(e.target.value)}
+                placeholder="Ej. Av. El Sol 500, Lima"
+                className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-[#B89B72]"
+              />
+            </div>
+            <div>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="text-xs font-medium text-stone-600">
+                  Fecha y hora de recepción (opcional)
+                </label>
+                {eventDate && (
+                  <button
+                    type="button"
+                    onClick={() => setReceptionDate(eventDate)}
+                    className="cursor-pointer text-[11px] font-medium text-[#8C7250] hover:underline"
+                  >
+                    Usar fecha de ceremonia
+                  </button>
+                )}
+              </div>
+              <input
+                type="datetime-local"
+                value={receptionDate}
+                onChange={(e) => setReceptionDate(e.target.value)}
+                className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-[#B89B72]"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-stone-600">
+                Enlace Google Maps (recepción)
+              </label>
+              <input
+                type="url"
+                value={receptionMapUrl}
+                onChange={(e) => setReceptionMapUrl(e.target.value)}
+                placeholder="https://maps.google.com/..."
+                className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm outline-none focus:border-[#B89B72]"
+              />
+            </div>
+            <p className="text-[11px] text-stone-500 sm:col-span-2">
+              La foto opcional de la recepción se sube en la pestaña <strong>Fotos y Audio</strong>.
+            </p>
+          </div>
+        )}
       </div>
 
       <div>

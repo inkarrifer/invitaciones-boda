@@ -6,9 +6,15 @@ import {
   Param,
   Patch,
   Post,
+  Query,
+  Res,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { UserRole } from '@prisma/client';
+import type { Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
@@ -27,6 +33,42 @@ export class AdminGuestsController {
   @Get('events/:slug/guests')
   listGuests(@Param('slug') slug: string) {
     return this.eventsService.listGuestGroups(slug);
+  }
+
+  @Get('events/:slug/guests/import/template')
+  async downloadGuestsTemplate(
+    @Query('format') format: string | undefined,
+    @Res() res: Response,
+  ) {
+    const targetFormat = format === 'csv' ? 'csv' : 'xlsx';
+    const { buffer, mimeType, filename } =
+      await this.eventsService.getGuestsImportTemplate(targetFormat);
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(buffer);
+  }
+
+  @Post('events/:slug/guests/import/preview')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }),
+  )
+  previewGuestsImport(
+    @Param('slug') slug: string,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.eventsService.previewGuestsImport(slug, file);
+  }
+
+  @Post('events/:slug/guests/import/commit')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }),
+  )
+  commitGuestsImport(
+    @Param('slug') slug: string,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.eventsService.commitGuestsImport(slug, file);
   }
 
   @Post('events/:slug/guests')

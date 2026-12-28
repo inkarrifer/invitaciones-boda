@@ -16,6 +16,17 @@ import {
   Prisma,
 } from '@prisma/client';
 import { JwtPayload } from '../auth/auth.types';
+import {
+  buildTemplateCsv,
+  buildTemplateXlsx,
+  normalizeTextKey,
+  parseBooleanFlag,
+  parseSpreadsheetFile,
+  pickFirstValue,
+  type BulkImportRowResult,
+  type BulkImportSummary,
+  type TemplateColumn,
+} from '../common/spreadsheet.util';
 import { GoogleSheetsService } from '../integrations/google-sheets.service';
 import { MailService } from '../integrations/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -179,6 +190,7 @@ export class GiftsService {
           minContribution: true,
           allowOverfund: true,
           isFreeAmount: true,
+          deadlineAt: true,
           sortOrder: true,
           contributions: {
             where: {
@@ -248,6 +260,10 @@ export class GiftsService {
           : null,
         allowOverfund: item.allowOverfund,
         isFreeAmount: item.isFreeAmount,
+        deadlineAt: item.deadlineAt,
+        isDeadlinePassed: Boolean(
+          item.deadlineAt && item.deadlineAt.getTime() <= Date.now(),
+        ),
         sortOrder: item.sortOrder,
         raisedAmount: raisedDec.toNumber(),
         remainingAmount: remainingDec.toNumber(),
@@ -403,6 +419,12 @@ export class GiftsService {
 
         if (!gift || !isGiftVisibleForEvent(gift.visibleIn, event.type)) {
           throw new NotFoundException('Regalo no encontrado o no disponible.');
+        }
+
+        if (gift.deadlineAt && gift.deadlineAt.getTime() <= Date.now()) {
+          throw new BadRequestException(
+            'El plazo para aportar a este regalo ya finalizó.',
+          );
         }
 
         const currency = dto.currency ?? paymentMethod.currency ?? gift.currency;
@@ -655,6 +677,12 @@ export class GiftsService {
 
       if (!gift || !isGiftVisibleForEvent(gift.visibleIn, event.type)) {
         throw new NotFoundException('Regalo no encontrado o no disponible.');
+      }
+
+      if (gift.deadlineAt && gift.deadlineAt.getTime() <= Date.now()) {
+        throw new BadRequestException(
+          'El plazo para aportar a este regalo ya finalizó.',
+        );
       }
 
       if (!gift.isFreeAmount) {
@@ -1330,6 +1358,7 @@ export class GiftsService {
           : null,
         allowOverfund: isFreeAmount ? true : (dto.allowOverfund ?? false),
         isFreeAmount,
+        deadlineAt: dto.deadlineAt ? new Date(dto.deadlineAt) : null,
         sortOrder: dto.sortOrder ?? count,
         isActive: dto.isActive ?? true,
       },
@@ -1384,6 +1413,12 @@ export class GiftsService {
               : null,
         allowOverfund: isFreeAmount ? true : dto.allowOverfund,
         isFreeAmount,
+        deadlineAt:
+          dto.deadlineAt === undefined
+            ? undefined
+            : dto.deadlineAt
+              ? new Date(dto.deadlineAt)
+              : null,
         sortOrder: dto.sortOrder,
         isActive: dto.isActive,
       },
@@ -1959,5 +1994,378 @@ export class GiftsService {
     }
 
     return { deleted: true, id };
+  }
+
+  private static readonly GIFT_IMPORT_COLUMNS: TemplateColumn[] = [
+    { header: 'Titulo', key: 'title', width: 32 },
+    { header: 'Descripcion', key: 'description', width: 36 },
+    { header: 'Categoria', key: 'category', width: 20 },
+    { header: 'Precio', key: 'price', width: 14 },
+    { header: 'Moneda', key: 'currency', width: 12 },
+    { header: 'Visibilidad', key: 'visibleIn', width: 16 },
+    { header: 'Aportes parciales', key: 'allowPartial', width: 18 },
+    { header: 'Aporte minimo', key: 'minContribution', width: 16 },
+    { header: 'Permitir excedente', key: 'allowOverfund', width: 18 },
+    { header: 'Aporte libre', key: 'isFreeAmount', width: 14 },
+  ];
+
+  async getGiftsImportTemplate(format: 'xlsx' | 'csv' = 'xlsx') {
+    const exampleRows = [
+      {
+        title: 'Juego de Ollas Tramontina',
+        description: 'Acero inoxidable 5 piezas',
+        category: 'Cocina',
+        price: 350,
+        currency: 'PEN',
+        visibleIn: 'ALL',
+        allowPartial: 'SI',
+        minContribution: 50,
+        allowOverfund: 'NO',
+        isFreeAmount: 'NO',
+      },
+      {
+        title: 'Lluvia de sobres',
+        description: 'Aporte libre para nuestra luna de miel',
+        category: 'Luna de miel',
+        price: 0,
+        currency: 'PEN',
+        visibleIn: 'ALL',
+        allowPartial: 'SI',
+        minContribution: 20,
+        allowOverfund: 'SI',
+        isFreeAmount: 'SI',
+      },
+    ];
+
+    if (format === 'csv') {
+      return {
+        buffer: Buffer.from(
+          buildTemplateCsv(GiftsService.GIFT_IMPORT_COLUMNS, exampleRows),
+          'utf-8',
+        ),
+        mimeType: 'text/csv; charset=utf-8',
+        filename: 'plantilla-regalos.csv',
+      };
+    }
+
+    const buffer = await buildTemplateXlsx(
+      'Regalos',
+      GiftsService.GIFT_IMPORT_COLUMNS,
+      exampleRows,
+    );
+    return {
+      buffer,
+      mimeType:
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      filename: 'plantilla-regalos.xlsx',
+    };
+  }
+
+  private parseVisibility(raw: string): GiftVisibility | null {
+    if (!raw.trim()) return GiftVisibility.ALL;
+    const key = normalizeTextKey(raw);
+    if (['all', 'ambas', 'ambos', 'todos', 'civil y religiosa'].includes(key)) {
+      return GiftVisibility.ALL;
+    }
+    if (['civil', 'solo civil'].includes(key)) {
+      return GiftVisibility.CIVIL;
+    }
+    if (['religious', 'religiosa', 'solo religiosa'].includes(key)) {
+      return GiftVisibility.RELIGIOUS;
+    }
+    return null;
+  }
+
+  private parseCurrency(
+    raw: string,
+    defaultCurrency: CurrencyCode,
+  ): CurrencyCode | null {
+    if (!raw.trim()) return defaultCurrency;
+    const upper = raw.trim().toUpperCase();
+    if (upper === 'PEN' || upper === 'S/' || upper === 'SOLES') {
+      return CurrencyCode.PEN;
+    }
+    if (upper === 'USD' || upper === '$' || upper === 'DOLARES' || upper === 'DÓLARES') {
+      return CurrencyCode.USD;
+    }
+    return null;
+  }
+
+  private parseDecimalInput(raw: string): string | null {
+    const cleaned = raw.trim().replace(/,/g, '.').replace(/[^\d.]/g, '');
+    if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
+    return cleaned;
+  }
+
+  private async evaluateGiftImportRows(
+    registryId: string,
+    defaultCurrency: CurrencyCode,
+    file: Express.Multer.File,
+  ) {
+    const rawRows = await parseSpreadsheetFile(file);
+    const existingItems = await this.prisma.giftItem.findMany({
+      where: { registryId },
+      select: { title: true },
+    });
+
+    const existingTitles = new Set(
+      existingItems.map((i) => normalizeTextKey(i.title)),
+    );
+    const seenTitles = new Set<string>();
+
+    const rows: BulkImportRowResult<{
+      title: string;
+      description: string | null;
+      category: string | null;
+      price: string;
+      currency: CurrencyCode;
+      visibleIn: GiftVisibility;
+      allowPartial: boolean;
+      minContribution: string | null;
+      allowOverfund: boolean;
+      isFreeAmount: boolean;
+    }>[] = [];
+
+    for (const raw of rawRows) {
+      const title = pickFirstValue(raw.values, [
+        'titulo',
+        'title',
+        'nombre',
+        'regalo',
+      ]).trim();
+      const description =
+        pickFirstValue(raw.values, ['descripcion', 'description', 'detalle']).trim() ||
+        null;
+      const category =
+        pickFirstValue(raw.values, ['categoria', 'category']).trim() || null;
+      const priceRaw = pickFirstValue(raw.values, [
+        'precio',
+        'price',
+        'monto',
+        'meta',
+      ]).trim();
+      const currencyRaw = pickFirstValue(raw.values, [
+        'moneda',
+        'currency',
+      ]).trim();
+      const visibilityRaw = pickFirstValue(raw.values, [
+        'visibilidad',
+        'visible_in',
+        'visiblein',
+        'evento',
+      ]).trim();
+      const allowPartialRaw = pickFirstValue(raw.values, [
+        'aportes_parciales',
+        'allow_partial',
+        'allowpartial',
+        'parcial',
+      ]).trim();
+      const minContributionRaw = pickFirstValue(raw.values, [
+        'aporte_minimo',
+        'min_contribution',
+        'mincontribution',
+        'minimo',
+      ]).trim();
+      const allowOverfundRaw = pickFirstValue(raw.values, [
+        'permitir_excedente',
+        'allow_overfund',
+        'allowoverfund',
+        'excedente',
+      ]).trim();
+      const isFreeAmountRaw = pickFirstValue(raw.values, [
+        'aporte_libre',
+        'is_free_amount',
+        'isfreeamount',
+        'lluvia_de_sobres',
+      ]).trim();
+
+      const errors: string[] = [];
+
+      if (!title) errors.push('El título es obligatorio');
+      else if (title.length > 140) errors.push('El título excede 140 caracteres');
+
+      if (description && description.length > 600) {
+        errors.push('La descripción excede 600 caracteres');
+      }
+      if (category && category.length > 60) {
+        errors.push('La categoría excede 60 caracteres');
+      }
+
+      const isFreeAmount = parseBooleanFlag(isFreeAmountRaw, false);
+      if (isFreeAmount === null) {
+        errors.push('Aporte libre debe ser SI o NO');
+      }
+
+      const currency = this.parseCurrency(currencyRaw, defaultCurrency);
+      if (!currency) {
+        errors.push('Moneda inválida (usa PEN o USD)');
+      }
+
+      const visibleIn = this.parseVisibility(visibilityRaw);
+      if (!visibleIn) {
+        errors.push('Visibilidad inválida (usa ALL, CIVIL o RELIGIOUS)');
+      }
+
+      const allowPartial = parseBooleanFlag(allowPartialRaw, true);
+      if (allowPartial === null) {
+        errors.push('Aportes parciales debe ser SI o NO');
+      }
+
+      const allowOverfund = parseBooleanFlag(allowOverfundRaw, false);
+      if (allowOverfund === null) {
+        errors.push('Permitir excedente debe ser SI o NO');
+      }
+
+      let price = '0';
+      if (isFreeAmount === true) {
+        price = '0';
+      } else {
+        const parsedPrice = priceRaw ? this.parseDecimalInput(priceRaw) : null;
+        if (!parsedPrice || Number(parsedPrice) <= 0) {
+          errors.push('El precio debe ser un número mayor a 0');
+        } else {
+          price = parsedPrice;
+        }
+      }
+
+      let minContribution: string | null = null;
+      if (minContributionRaw) {
+        const parsedMin = this.parseDecimalInput(minContributionRaw);
+        if (!parsedMin) {
+          errors.push('Aporte mínimo inválido');
+        } else {
+          minContribution = parsedMin;
+        }
+      }
+
+      const data = {
+        title,
+        description,
+        category,
+        price,
+        currency: currency ?? defaultCurrency,
+        visibleIn: visibleIn ?? GiftVisibility.ALL,
+        allowPartial: isFreeAmount ? true : (allowPartial ?? true),
+        minContribution,
+        allowOverfund: isFreeAmount ? true : (allowOverfund ?? false),
+        isFreeAmount: isFreeAmount ?? false,
+      };
+
+      if (errors.length > 0) {
+        rows.push({
+          rowNumber: raw.rowNumber,
+          status: 'error',
+          message: errors.join('. '),
+          data,
+        });
+        continue;
+      }
+
+      const titleKey = normalizeTextKey(title);
+      if (existingTitles.has(titleKey) || seenTitles.has(titleKey)) {
+        rows.push({
+          rowNumber: raw.rowNumber,
+          status: 'duplicate',
+          message: 'Ya existe un regalo con ese título',
+          data,
+        });
+        continue;
+      }
+
+      seenTitles.add(titleKey);
+      rows.push({ rowNumber: raw.rowNumber, status: 'new', data });
+    }
+
+    const summary: BulkImportSummary = {
+      total: rows.length,
+      newCount: rows.filter((r) => r.status === 'new').length,
+      duplicateCount: rows.filter((r) => r.status === 'duplicate').length,
+      errorCount: rows.filter((r) => r.status === 'error').length,
+    };
+
+    return { summary, rows };
+  }
+
+  async previewGiftsImport(slug: string, file: Express.Multer.File) {
+    const event = await this.prisma.event.findUnique({
+      where: { slug },
+      select: { id: true, giftRegistryId: true },
+    });
+    if (!event) {
+      throw new NotFoundException(`Evento "${slug}" no encontrado`);
+    }
+
+    const registry = await this.ensureRegistryForEvent(
+      event.id,
+      event.giftRegistryId,
+    );
+    return this.evaluateGiftImportRows(
+      registry.id,
+      registry.defaultCurrency,
+      file,
+    );
+  }
+
+  async commitGiftsImport(slug: string, file: Express.Multer.File) {
+    const event = await this.prisma.event.findUnique({
+      where: { slug },
+      select: { id: true, giftRegistryId: true },
+    });
+    if (!event) {
+      throw new NotFoundException(`Evento "${slug}" no encontrado`);
+    }
+
+    const registry = await this.ensureRegistryForEvent(
+      event.id,
+      event.giftRegistryId,
+    );
+    const preview = await this.evaluateGiftImportRows(
+      registry.id,
+      registry.defaultCurrency,
+      file,
+    );
+    const toCreate = preview.rows.filter((r) => r.status === 'new');
+
+    if (toCreate.length === 0) {
+      return {
+        importedCount: 0,
+        skippedDuplicates: preview.summary.duplicateCount,
+        errorCount: preview.summary.errorCount,
+        summary: preview.summary,
+      };
+    }
+
+    const baseOrder = await this.prisma.giftItem.count({
+      where: { registryId: registry.id },
+    });
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.giftItem.createMany({
+        data: toCreate.map((row, idx) => ({
+          registryId: registry.id,
+          title: row.data.title,
+          description: row.data.description,
+          category: row.data.category,
+          price: new Prisma.Decimal(row.data.price),
+          currency: row.data.currency,
+          visibleIn: row.data.visibleIn,
+          allowPartial: row.data.allowPartial,
+          minContribution: row.data.minContribution
+            ? new Prisma.Decimal(row.data.minContribution)
+            : null,
+          allowOverfund: row.data.allowOverfund,
+          isFreeAmount: row.data.isFreeAmount,
+          sortOrder: baseOrder + idx,
+          isActive: true,
+        })),
+      });
+    });
+
+    return {
+      importedCount: toCreate.length,
+      skippedDuplicates: preview.summary.duplicateCount,
+      errorCount: preview.summary.errorCount,
+      summary: preview.summary,
+    };
   }
 }

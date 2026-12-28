@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 
 interface CountdownProps {
   targetDate: string;
+  variant?: 'light' | 'royal';
 }
 
 interface TimeLeft {
@@ -22,7 +23,8 @@ function getTimeLeft(targetIso: string): TimeLeft {
   };
 }
 
-export function Countdown({ targetDate }: CountdownProps) {
+export function Countdown({ targetDate, variant = 'light' }: CountdownProps) {
+  const isRoyal = variant === 'royal';
   const [timeLeft, setTimeLeft] = useState<TimeLeft>(() =>
     getTimeLeft(targetDate),
   );
@@ -49,20 +51,42 @@ export function Countdown({ targetDate }: CountdownProps) {
       transition={{ duration: 0.6 }}
       className="px-6 py-8"
     >
-      <div className="mx-auto max-w-2xl rounded-3xl border border-[#DFD5C5] bg-white/95 p-6 shadow-md shadow-stone-300/35 sm:p-8">
-        <p className="mb-4 text-center text-xs uppercase tracking-[0.22em] text-[#8C7250]">
+      <div
+        className={`mx-auto rounded-3xl border bg-white/95 p-6 shadow-md sm:p-8 ${
+          isRoyal
+            ? 'max-w-3xl border-[#C7A972]/55 shadow-[0_10px_30px_-10px_rgba(199,169,114,0.28)] ring-1 ring-[#C7A972]/15'
+            : 'max-w-2xl border-[#DFD5C5] shadow-stone-300/35'
+        }`}
+      >
+        <p
+          className={`mb-4 text-center text-xs uppercase tracking-[0.22em] ${
+            isRoyal ? 'font-semibold text-[#B59457]' : 'text-[#8C7250]'
+          }`}
+        >
           Falta muy poco
         </p>
         <div className="grid grid-cols-4 gap-3 text-center sm:gap-5">
           {items.map((item) => (
             <div
               key={item.label}
-              className="rounded-2xl border border-[#EBE3D5] bg-[#FAF7F2] px-2 py-3 sm:py-4"
+              className={`rounded-2xl border px-2 py-3 sm:py-4 ${
+                isRoyal
+                  ? 'border-[#C7A972]/35 bg-[#EFECE6]/55'
+                  : 'border-[#EBE3D5] bg-[#FAF7F2]'
+              }`}
             >
-              <div className="font-serif text-3xl font-semibold text-stone-800 sm:text-4xl">
+              <div
+                className={`font-serif text-3xl font-semibold sm:text-4xl ${
+                  isRoyal ? 'text-[#1E466E]' : 'text-stone-800'
+                }`}
+              >
                 {String(item.value).padStart(2, '0')}
               </div>
-              <div className="mt-1 text-[11px] uppercase tracking-wider text-stone-500">
+              <div
+                className={`mt-1 text-[11px] uppercase tracking-wider ${
+                  isRoyal ? 'text-[#1E466E]/65' : 'text-stone-500'
+                }`}
+              >
                 {item.label}
               </div>
             </div>

@@ -144,8 +144,37 @@ Reutiliza `GuestGroup`, `Event.requiresToken` y `RsvpResponse.guestGroupId` ya p
 ### Slice 8 · Generación de Pase QR (Token seguro + Tarjeta PNG/PDF)
 - Generación de `qrToken` al confirmar asistencia y descarga inmediata del pase en web.
 
-### Slice 9 · Gestión de Lista Masiva y Mesas en `/admin`
-- Extender `/admin` para importar lista de invitados (CSV/Excel), generar links `/i/:token` y asignar `tableNumber`.
+### Slice 9 · Gestión Masiva Excel/CSV, Recepción Separada, Vista D y Mejoras UX *(Completado)*
+
+#### Slice 9A · Recepción / Fiesta separada y cupo estricto con token (`db + api`)
+- Migración Prisma `20261227165957_add_separate_reception_venue` agregando campos opcionales en `Event`: `hasSeparateReception`, `receptionDate`, `receptionVenueName`, `receptionVenueAddress`, `receptionMapUrl`, `receptionImageUrl`, `receptionStorageKey`.
+- Nuevos endpoints admin `POST/DELETE /api/admin/events/:slug/reception-image` (máx. 8 MB).
+- `UpdateEventDto` ampliado con campos de recepción y `themePreset: 'royal-botanical'`.
+- `POST /api/events/:slug/rsvp` ahora bloquea `guestCount > guestGroup.maxGuests` siempre que llegue `inviteToken` (incluso si `requiresToken = false`).
+
+#### Slice 9B · Recepción / Fiesta en `/admin` y vistas + selector de cupos (`web`)
+- Switch *«La recepción / fiesta es en otro lugar»* en `EventSettingsTab.tsx` y uploader opcional en `PhotosTab.tsx`.
+- Bloques separados **Ceremonia** y **Recepción / Fiesta** en Opciones A, B y C (con `.ics` y resumen lateral RSVP actualizados) manteniendo compatibilidad con eventos de un solo lugar.
+- Selector de cantidad de personas limitado a `1..guestGroup.maxGuests` en todas las vistas cuando hay enlace `/i/:token`.
+
+#### Slice 9C · Vista D (`royal-botanical`), Nota de Vestimenta y Cita Bíblica (`db + api + web`)
+- Decoraciones florales optimizadas a WebP sin halo rosado (`apps/web/public/decorations/royal-floral-bl.webp` y `royal-floral-tr.webp`).
+- Nueva **Vista D (`royal-botanical`)**: estructura de Opción A con paleta Azul Prusia/Dorado y fondo animado de Opción C, anchos equilibrados y formulario RSVP de 2 columnas.
+- Migración `20261227190728_add_dress_code_note_and_quote`: campos opcionales `dressCodeNote`, `quoteText` y `quoteAuthor` en `Event` + componente `<QuoteSection />` integrado en las 4 vistas.
+
+#### Slice 9D · Importación masiva Excel/CSV (`api`)
+- `exceljs` instalado en `apps/api` + helper compartido `src/common/spreadsheet.util.ts` (lectura `.xlsx`/`.csv` UTF-8 BOM, delimitadores `,`/`;` y plantillas descargables).
+- Endpoints de **plantilla**, **preview** y **commit** (transacción Prisma, omisión de duplicados por defecto) para **Invitados** (`/api/admin/events/:slug/guests/import/*`) y **Regalos** (`/api/admin/events/:slug/gifts/items/import/*`).
+- Pruebas unitarias en `src/common/spreadsheet.util.spec.ts`.
+
+#### Slice 9E · UI de Importación Masiva en `/admin` (`web`)
+- Modal reutilizable `BulkImportModal.tsx` (descarga `.xlsx`/`.csv`, vista previa con badges *Nuevo / Duplicado / Error* y resumen) integrado en `GuestsTab.tsx` y `GiftsTab.tsx`.
+
+#### Slice 9F · Modales de Edición, Título de Música Opcional y Fecha Límite por Regalo (`db + api + web`)
+- Migración `20261228035705_add_music_title_toggle_and_gift_deadline`: `Event.showMusicTitle` (`@default(false)`) y `GiftItem.deadlineAt` (`DateTime?`).
+- `<MusicPlayer />` muestra solo iconos por defecto, con checkbox en `/admin → Fotos y Audio` para activar/desactivar el título.
+- Formularios de crear/editar en `GuestsTab.tsx` y `GiftsTab.tsx` convertidos a modales centrados.
+- Fecha límite opcional por regalo: bloquea nuevos abonos/checkouts en API si venció y muestra *«Hasta el ...»* o *«Plazo finalizado»* en la invitación pública.
 
 ### Slice 10 · Check-in en Puerta con Cámara
 - Vista `/checkin` protegida por rol/PIN para escanear QR desde el celular con soporte de **ingreso parcial** (`checkedInCount` / `guestCount` + `CheckinLog`).

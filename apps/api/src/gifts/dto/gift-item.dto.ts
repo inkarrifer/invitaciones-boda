@@ -4,6 +4,7 @@ import {
   IsBoolean,
   IsEnum,
   IsInt,
+  IsISO8601,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -71,6 +72,10 @@ export class CreateGiftItemDto {
   isFreeAmount?: boolean;
 
   @IsOptional()
+  @IsISO8601({}, { message: 'La fecha límite debe ser una fecha ISO-8601 válida' })
+  deadlineAt?: string | null;
+
+  @IsOptional()
   @IsInt()
   @Min(0)
   sortOrder?: number;
@@ -132,6 +137,10 @@ export class UpdateGiftItemDto {
   @IsOptional()
   @IsBoolean()
   isFreeAmount?: boolean;
+
+  @IsOptional()
+  @IsISO8601({}, { message: 'La fecha límite debe ser una fecha ISO-8601 válida' })
+  deadlineAt?: string | null;
 
   @IsOptional()
   @IsInt()

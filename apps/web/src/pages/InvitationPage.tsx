@@ -12,6 +12,7 @@ import { GiftRegistrySection } from '../components/GiftRegistrySection';
 import { HeroSection } from '../components/HeroSection';
 import { MidnightInvitation } from '../components/MidnightInvitation';
 import { MusicPlayer } from '../components/MusicPlayer';
+import { QuoteSection } from '../components/QuoteSection';
 import { RoyalBlueInvitation } from '../components/RoyalBlueInvitation';
 import { RsvpSection } from '../components/RsvpSection';
 import { ThemePreviewBar } from '../components/ThemePreviewBar';
@@ -164,9 +165,11 @@ export function InvitationPage() {
   };
 
   const isRoyal = activeTheme.key === 'royal-blue';
+  const isRoyalBotanical = activeTheme.key === 'royal-botanical';
+  const isAnyRoyal = isRoyal || isRoyalBotanical;
   const envelopeVariant = activeTheme.isDark
     ? 'dark'
-    : isRoyal
+    : isAnyRoyal
       ? 'royal'
       : 'light';
 
@@ -198,37 +201,90 @@ export function InvitationPage() {
           />
         ) : (
           <motion.main
-            key="invitation"
+            key={isRoyalBotanical ? 'royal-botanical-invitation' : 'invitation'}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.6 }}
-            className="relative min-h-screen overflow-hidden bg-[#F2ECE1]"
+            className={`relative min-h-screen overflow-hidden ${
+              isRoyalBotanical ? 'bg-[#EFECE6]' : 'bg-[#F2ECE1]'
+            }`}
           >
-            <BotanicalAmbientBackground />
-            <div className="relative z-10">
+            <BotanicalAmbientBackground
+              variant={isRoyalBotanical ? 'royal' : 'botanical'}
+            />
+            {isRoyalBotanical && (
+              <>
+                <img
+                  src="/decorations/royal-floral-bl.webp"
+                  alt=""
+                  aria-hidden
+                  loading="lazy"
+                  className="pointer-events-none select-none fixed bottom-0 left-0 z-[1] w-36 opacity-50 sm:w-52 md:w-64 md:opacity-70"
+                />
+                <img
+                  src="/decorations/royal-floral-tr.webp"
+                  alt=""
+                  aria-hidden
+                  loading="lazy"
+                  className="pointer-events-none select-none fixed top-0 right-0 z-[1] w-36 opacity-45 sm:w-52 md:w-64 md:opacity-65"
+                />
+              </>
+            )}
+            <div className="relative z-10 space-y-2">
               <HeroSection
                 event={event}
                 theme={activeTheme}
                 guestGroup={guestGroup}
               />
-              <Countdown targetDate={event.eventDate} />
-              <FamilySection
-                honorees={event.honorees}
-                variant="light"
-                accentTextClass={activeTheme.accentTextClass}
+              <Countdown
+                targetDate={event.eventDate}
+                variant={isRoyalBotanical ? 'royal' : 'light'}
               />
+              <QuoteSection
+                quoteText={event.quoteText}
+                quoteAuthor={event.quoteAuthor}
+                variant={isRoyalBotanical ? 'royal-botanical' : 'light'}
+              />
+              {isRoyalBotanical ? (
+                <div className="mx-auto max-w-4xl px-6 py-4">
+                  <FamilySection
+                    honorees={event.honorees}
+                    variant="royal"
+                    accentTextClass={activeTheme.accentTextClass}
+                  />
+                </div>
+              ) : (
+                <FamilySection
+                  honorees={event.honorees}
+                  variant="light"
+                  accentTextClass={activeTheme.accentTextClass}
+                />
+              )}
               <EventDetails event={event} theme={activeTheme} />
               <GallerySection event={event} theme={activeTheme} />
-              <GiftRegistrySection
-                event={event}
-                guestGroup={guestGroup}
-                variant="light"
-                accentTextClass={activeTheme.accentTextClass}
-              />
+              {isRoyalBotanical ? (
+                <div className="mx-auto max-w-4xl px-6 py-4">
+                  <GiftRegistrySection
+                    event={event}
+                    guestGroup={guestGroup}
+                    variant="royal"
+                    accentTextClass={activeTheme.accentTextClass}
+                  />
+                </div>
+              ) : (
+                <GiftRegistrySection
+                  event={event}
+                  guestGroup={guestGroup}
+                  variant="light"
+                  accentTextClass={activeTheme.accentTextClass}
+                />
+              )}
               <RsvpSection
                 eventSlug={event.slug}
+                event={event}
                 guestGroup={guestGroup}
                 requiresToken={event.requiresToken}
+                variant={isRoyalBotanical ? 'royal' : 'light'}
               />
               <footer className="space-y-2 pb-16 text-center text-xs text-stone-500">
                 <p>
@@ -252,10 +308,11 @@ export function InvitationPage() {
           audioRef={audioRef}
           src={event.backgroundMusicUrl}
           title={event.backgroundMusicTitle}
+          showTitle={event.showMusicTitle}
           isPlaying={isMusicPlaying}
           onPlayingChange={setIsMusicPlaying}
           variant={
-            activeTheme.isDark ? 'midnight' : isRoyal ? 'royal' : 'light'
+            activeTheme.isDark ? 'midnight' : isAnyRoyal ? 'royal' : 'light'
           }
         />
       )}

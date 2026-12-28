@@ -3,7 +3,8 @@ export type ThemePresetKey =
   | 'olive'
   | 'blush'
   | 'midnight-gold'
-  | 'royal-blue';
+  | 'royal-blue'
+  | 'royal-botanical';
 
 export interface ThemePreset {
   key: ThemePresetKey;
@@ -94,6 +95,21 @@ export const THEME_PRESETS: Record<ThemePresetKey, ThemePreset> = {
     primaryBtnClass: 'bg-[#1E466E] text-white hover:bg-[#163554]',
     dividerLineClass: 'bg-[#C7A972]/60',
   },
+  'royal-botanical': {
+    key: 'royal-botanical',
+    label: 'Azul Real Botánico (Opción D)',
+    description: 'Layout Opción A con paleta Azul Real y flores en seda',
+    accentHex: '#1E466E',
+    secondaryHex: '#C7A972',
+    accentDarkHex: '#163554',
+    glowClass: 'bg-[#1E466E]/10',
+    badgeBorderClass: 'border-[#C7A972]/60 text-[#1E466E]',
+    accentTextClass: 'text-[#1E466E]',
+    outlineBtnClass:
+      'border-[#1E466E]/40 text-[#1E466E] hover:bg-[#EFECE6]',
+    primaryBtnClass: 'bg-[#1E466E] text-white hover:bg-[#163554]',
+    dividerLineClass: 'bg-[#C7A972]/60',
+  },
 };
 
 export function getThemePreset(key?: string | null): ThemePreset {
@@ -102,7 +118,8 @@ export function getThemePreset(key?: string | null): ThemePreset {
     key === 'blush' ||
     key === 'champagne' ||
     key === 'midnight-gold' ||
-    key === 'royal-blue'
+    key === 'royal-blue' ||
+    key === 'royal-botanical'
   ) {
     return THEME_PRESETS[key];
   }

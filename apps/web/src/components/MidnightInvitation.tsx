@@ -27,6 +27,7 @@ import {
 } from '../lib/api';
 import { FamilySection } from './FamilySection';
 import { GiftRegistrySection } from './GiftRegistrySection';
+import { QuoteSection } from './QuoteSection';
 import { StarfieldBackground } from './StarfieldBackground';
 
 interface MidnightInvitationProps {
@@ -53,6 +54,11 @@ function formatIcsDate(date: Date): string {
 function downloadIcsFile(event: PublicEvent) {
   const start = new Date(event.eventDate);
   const end = new Date(start.getTime() + 4 * 60 * 60 * 1000);
+  const hasReception =
+    event.hasSeparateReception && Boolean(event.receptionVenueName?.trim());
+  const receptionSummary = hasReception
+    ? `\\nRecepción: ${event.receptionVenueName}${event.receptionVenueAddress ? ` - ${event.receptionVenueAddress}` : ''}`
+    : '';
   const icsContent = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -64,7 +70,7 @@ function downloadIcsFile(event: PublicEvent) {
     `DTEND:${formatIcsDate(end)}`,
     `SUMMARY:${event.title} - ${event.coupleNames}`,
     `LOCATION:${event.venueName}, ${event.venueAddress}`,
-    `DESCRIPTION:Ceremonia de ${event.coupleNames}`,
+    `DESCRIPTION:Ceremonia de ${event.coupleNames}${receptionSummary}`,
     'END:VEVENT',
     'END:VCALENDAR',
   ].join('\r\n');
@@ -137,10 +143,9 @@ export function MidnightInvitation({
     return guestGroup ? null : getSavedRsvp(event.slug);
   });
 
-  const maxSeatOptions =
-    event.requiresToken && guestGroup
-      ? Math.max(1, guestGroup.maxGuests)
-      : Math.max(6, guestGroup?.maxGuests ?? 6);
+  const maxSeatOptions = guestGroup
+    ? Math.max(1, guestGroup.maxGuests)
+    : 6;
   const seatNumbers = Array.from({ length: maxSeatOptions }, (_, i) => i + 1);
 
   useEffect(() => {
@@ -306,7 +311,9 @@ export function MidnightInvitation({
               </div>
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
-                  Recepción &amp; Ceremonia
+                  {event.hasSeparateReception && event.receptionVenueName?.trim()
+                    ? 'Ceremonia'
+                    : 'Recepción & Ceremonia'}
                 </p>
                 <p className="mt-0.5 text-sm font-medium text-white">
                   {event.venueName}
@@ -318,25 +325,108 @@ export function MidnightInvitation({
             </div>
           </div>
 
-          {event.venueImageUrl && (
-            <div className="mt-5 overflow-hidden rounded-2xl border border-[#D4AF37]/25 bg-[#0B101B]">
-              <img
-                src={event.venueImageUrl}
-                alt={event.venueName}
-                loading="lazy"
-                className="aspect-[16/9] w-full object-cover"
-              />
-              <p className="px-4 py-2 text-center text-[11px] text-slate-300">
-                {event.venueName}
-              </p>
+          {event.hasSeparateReception && event.receptionVenueName?.trim() ? (
+            <div className="mt-5 grid grid-cols-1 gap-4 text-left sm:grid-cols-2">
+              <div className="overflow-hidden rounded-2xl border border-[#D4AF37]/25 bg-[#0B101B]">
+                {event.venueImageUrl && (
+                  <img
+                    src={event.venueImageUrl}
+                    alt={event.venueName}
+                    loading="lazy"
+                    className="aspect-[16/10] w-full object-cover"
+                  />
+                )}
+                <div className="p-4">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+                    Ceremonia
+                  </p>
+                  <p className="mt-1 text-sm font-medium text-white">
+                    {event.venueName}
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-400">
+                    {event.venueAddress}
+                  </p>
+                  <p className="mt-1 flex items-center gap-1 text-xs text-slate-300">
+                    <Clock className="h-3 w-3 text-[#D4AF37]" />
+                    <span>{formattedTime}</span>
+                  </p>
+                </div>
+              </div>
+
+              <div className="overflow-hidden rounded-2xl border border-[#D4AF37]/25 bg-[#0B101B]">
+                {event.receptionImageUrl && (
+                  <img
+                    src={event.receptionImageUrl}
+                    alt={event.receptionVenueName}
+                    loading="lazy"
+                    className="aspect-[16/10] w-full object-cover"
+                  />
+                )}
+                <div className="p-4">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+                    Recepción / Fiesta
+                  </p>
+                  <p className="mt-1 text-sm font-medium text-white">
+                    {event.receptionVenueName}
+                  </p>
+                  {event.receptionVenueAddress && (
+                    <p className="mt-0.5 text-xs text-slate-400">
+                      {event.receptionVenueAddress}
+                    </p>
+                  )}
+                  {event.receptionDate && (
+                    <p className="mt-1 flex items-center gap-1 text-xs text-slate-300">
+                      <Clock className="h-3 w-3 text-[#D4AF37]" />
+                      <span>
+                        {new Intl.DateTimeFormat('es-PE', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        }).format(new Date(event.receptionDate))}
+                      </span>
+                    </p>
+                  )}
+                  {event.receptionMapUrl && (
+                    <a
+                      href={event.receptionMapUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#D4AF37]/40 px-3 py-1 text-[11px] font-medium text-[#E5C158] transition hover:bg-[#131C2E]"
+                    >
+                      <MapPin className="h-3 w-3" />
+                      <span>Ver mapa recepción</span>
+                    </a>
+                  )}
+                </div>
+              </div>
             </div>
+          ) : (
+            event.venueImageUrl && (
+              <div className="mt-5 overflow-hidden rounded-2xl border border-[#D4AF37]/25 bg-[#0B101B]">
+                <img
+                  src={event.venueImageUrl}
+                  alt={event.venueName}
+                  loading="lazy"
+                  className="aspect-[16/9] w-full object-cover"
+                />
+                <p className="px-4 py-2 text-center text-[11px] text-slate-300">
+                  {event.venueName}
+                </p>
+              </div>
+            )
           )}
 
           {event.dressCode && (
-            <p className="mt-4 inline-flex items-center gap-2 text-xs text-slate-300">
-              <Shirt className="h-3.5 w-3.5 text-[#D4AF37]" />
-              <span>Código de vestimenta: {event.dressCode}</span>
-            </p>
+            <div className="mt-4 space-y-1 text-center">
+              <p className="inline-flex items-center gap-2 text-xs text-slate-300">
+                <Shirt className="h-3.5 w-3.5 text-[#D4AF37]" />
+                <span>Código de vestimenta: {event.dressCode}</span>
+              </p>
+              {event.dressCodeNote?.trim() && (
+                <p className="text-[11px] italic text-slate-400">
+                  {event.dressCodeNote}
+                </p>
+              )}
+            </div>
           )}
 
           {/* Botones de ubicación y calendario */}
@@ -406,6 +496,12 @@ export function MidnightInvitation({
             ))}
           </div>
         </section>
+
+        <QuoteSection
+          quoteText={event.quoteText}
+          quoteAuthor={event.quoteAuthor}
+          variant="midnight"
+        />
 
         <FamilySection honorees={event.honorees} variant="midnight" />
 

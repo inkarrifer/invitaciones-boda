@@ -29,6 +29,7 @@ import {
 import { BotanicalAmbientBackground } from './BotanicalAmbientBackground';
 import { FamilySection } from './FamilySection';
 import { GiftRegistrySection } from './GiftRegistrySection';
+import { QuoteSection } from './QuoteSection';
 
 interface RoyalBlueInvitationProps {
   event: PublicEvent;
@@ -54,6 +55,11 @@ function formatIcsDate(date: Date): string {
 function downloadIcsFile(event: PublicEvent) {
   const start = new Date(event.eventDate);
   const end = new Date(start.getTime() + 4 * 60 * 60 * 1000);
+  const hasReception =
+    event.hasSeparateReception && Boolean(event.receptionVenueName?.trim());
+  const receptionSummary = hasReception
+    ? `\\nRecepción: ${event.receptionVenueName}${event.receptionVenueAddress ? ` - ${event.receptionVenueAddress}` : ''}`
+    : '';
   const icsContent = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -65,7 +71,7 @@ function downloadIcsFile(event: PublicEvent) {
     `DTEND:${formatIcsDate(end)}`,
     `SUMMARY:${event.title} - ${event.coupleNames}`,
     `LOCATION:${event.venueName}, ${event.venueAddress}`,
-    `DESCRIPTION:Ceremonia de ${event.coupleNames}`,
+    `DESCRIPTION:Ceremonia de ${event.coupleNames}${receptionSummary}`,
     'END:VEVENT',
     'END:VCALENDAR',
   ].join('\r\n');
@@ -131,10 +137,9 @@ export function RoyalBlueInvitation({
     return guestGroup ? null : getSavedRsvp(event.slug);
   });
 
-  const maxSeatOptions =
-    event.requiresToken && guestGroup
-      ? Math.max(1, guestGroup.maxGuests)
-      : Math.max(6, guestGroup?.maxGuests ?? 6);
+  const maxSeatOptions = guestGroup
+    ? Math.max(1, guestGroup.maxGuests)
+    : 6;
   const seatNumbers = Array.from({ length: maxSeatOptions }, (_, i) => i + 1);
 
   useEffect(() => {
@@ -350,6 +355,12 @@ export function RoyalBlueInvitation({
         </motion.section>
 
         {/* Familia, Testigos y Padrinos */}
+        <QuoteSection
+          quoteText={event.quoteText}
+          quoteAuthor={event.quoteAuthor}
+          variant="royal"
+        />
+
         <FamilySection honorees={event.honorees} variant="royal" />
 
         {/* Banda Azul Prusia de Detalles del Día */}
@@ -434,22 +445,115 @@ export function RoyalBlueInvitation({
                 <p className="mt-1 text-sm font-medium">
                   {event.dressCode || 'Formal / Elegante'}
                 </p>
+                {event.dressCodeNote?.trim() && (
+                  <p className="mt-1 text-xs italic text-slate-200/80">
+                    {event.dressCodeNote}
+                  </p>
+                )}
               </div>
             </div>
           </div>
 
-          {event.venueImageUrl && (
-            <div className="mx-auto mt-7 max-w-2xl overflow-hidden rounded-2xl border border-[#C7A972]/45 bg-[#163554] shadow-lg">
-              <img
-                src={event.venueImageUrl}
-                alt={event.venueName}
-                loading="lazy"
-                className="aspect-[16/9] w-full object-cover"
-              />
-              <p className="px-4 py-2 text-center text-xs text-[#E6CFA3]">
-                {event.venueName}
-              </p>
+          {event.hasSeparateReception && event.receptionVenueName?.trim() ? (
+            <div className="mt-7 grid grid-cols-1 gap-5 md:grid-cols-2">
+              <div className="overflow-hidden rounded-2xl border border-[#C7A972]/45 bg-[#163554]/80 shadow-lg">
+                {event.venueImageUrl && (
+                  <img
+                    src={event.venueImageUrl}
+                    alt={event.venueName}
+                    loading="lazy"
+                    className="aspect-[16/10] w-full object-cover"
+                  />
+                )}
+                <div className="p-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#E6CFA3]">
+                    Ceremonia
+                  </p>
+                  <p className="mt-1 text-sm font-medium text-white">
+                    {event.venueName}
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-200/80">
+                    {event.venueAddress}
+                  </p>
+                  <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-200/80">
+                    <Clock className="h-3.5 w-3.5 text-[#E6CFA3]" />
+                    <span>{formattedTime} hrs</span>
+                  </p>
+                  {event.mapUrl && (
+                    <a
+                      href={event.mapUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#C7A972] px-3.5 py-1.5 text-xs font-semibold text-[#163554] transition hover:bg-[#D7BA83]"
+                    >
+                      <MapPin className="h-3.5 w-3.5" />
+                      <span>Ver mapa</span>
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              <div className="overflow-hidden rounded-2xl border border-[#C7A972]/45 bg-[#163554]/80 shadow-lg">
+                {event.receptionImageUrl && (
+                  <img
+                    src={event.receptionImageUrl}
+                    alt={event.receptionVenueName}
+                    loading="lazy"
+                    className="aspect-[16/10] w-full object-cover"
+                  />
+                )}
+                <div className="p-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#E6CFA3]">
+                    Recepción / Fiesta
+                  </p>
+                  <p className="mt-1 text-sm font-medium text-white">
+                    {event.receptionVenueName}
+                  </p>
+                  {event.receptionVenueAddress && (
+                    <p className="mt-0.5 text-xs text-slate-200/80">
+                      {event.receptionVenueAddress}
+                    </p>
+                  )}
+                  {event.receptionDate && (
+                    <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-200/80">
+                      <Clock className="h-3.5 w-3.5 text-[#E6CFA3]" />
+                      <span>
+                        {new Intl.DateTimeFormat('es-PE', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        }).format(new Date(event.receptionDate))}{' '}
+                        hrs
+                      </span>
+                    </p>
+                  )}
+                  {event.receptionMapUrl && (
+                    <a
+                      href={event.receptionMapUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#C7A972] px-3.5 py-1.5 text-xs font-semibold text-[#163554] transition hover:bg-[#D7BA83]"
+                    >
+                      <MapPin className="h-3.5 w-3.5" />
+                      <span>Ver mapa recepción</span>
+                    </a>
+                  )}
+                </div>
+              </div>
             </div>
+          ) : (
+            event.venueImageUrl && (
+              <div className="mx-auto mt-7 max-w-2xl overflow-hidden rounded-2xl border border-[#C7A972]/45 bg-[#163554] shadow-lg">
+                <img
+                  src={event.venueImageUrl}
+                  alt={event.venueName}
+                  loading="lazy"
+                  className="aspect-[16/9] w-full object-cover"
+                />
+                <p className="px-4 py-2 text-center text-xs text-[#E6CFA3]">
+                  {event.venueName}
+                </p>
+              </div>
+            )
           )}
         </motion.section>
 
@@ -559,7 +663,23 @@ export function RoyalBlueInvitation({
             <div className="mt-8 rounded-2xl border border-[#E2DACD] bg-white p-4 text-xs text-slate-600">
               <p className="font-semibold text-[#1E466E]">{event.title}</p>
               <p className="mt-1 capitalize">{formattedDate} · {formattedTime}</p>
-              <p className="mt-0.5 text-slate-500">{event.venueName}</p>
+              <p className="mt-1 text-slate-500">
+                {event.hasSeparateReception && event.receptionVenueName?.trim()
+                  ? `Ceremonia: ${event.venueName}`
+                  : event.venueName}
+              </p>
+              {event.hasSeparateReception &&
+                event.receptionVenueName?.trim() && (
+                  <p className="mt-0.5 text-slate-500">
+                    Recepción: {event.receptionVenueName}
+                    {event.receptionDate
+                      ? ` · ${new Intl.DateTimeFormat('es-PE', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        }).format(new Date(event.receptionDate))}`
+                      : ''}
+                  </p>
+                )}
             </div>
           </div>
 

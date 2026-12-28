@@ -69,6 +69,22 @@ export class AdminEventsController {
     return this.eventsService.deleteVenueImage(slug);
   }
 
+  @Post(':slug/reception-image')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 8 * 1024 * 1024 } }),
+  )
+  uploadReceptionImage(
+    @Param('slug') slug: string,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.eventsService.uploadReceptionImage(slug, file);
+  }
+
+  @Delete(':slug/reception-image')
+  deleteReceptionImage(@Param('slug') slug: string) {
+    return this.eventsService.deleteReceptionImage(slug);
+  }
+
   @Post(':slug/music')
   @UseInterceptors(
     FileInterceptor('file', { limits: { fileSize: 15 * 1024 * 1024 } }),

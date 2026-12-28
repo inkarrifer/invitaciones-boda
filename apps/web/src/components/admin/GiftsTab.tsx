@@ -6,6 +6,7 @@ import {
   CreditCard,
   Download,
   Eye,
+  FileSpreadsheet,
   Gift,
   ImagePlus,
   Landmark,
@@ -18,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  commitGiftsImport,
   createAdminGiftItem,
   createAdminPaymentMethod,
   deleteAdminContribution,
@@ -26,10 +28,12 @@ import {
   deleteAdminPaymentMethod,
   deleteAdminPaymentMethodQr,
   downloadAdminContributionsCsv,
+  downloadGiftsImportTemplate,
   fetchAdminContributionReceiptBlob,
   fetchAdminContributions,
   fetchAdminGiftRegistry,
   formatMoney,
+  previewGiftsImport,
   reorderAdminPaymentMethods,
   reviewAdminContribution,
   updateAdminGiftItem,
@@ -44,10 +48,12 @@ import {
   type AdminGiftRegistryResponse,
   type ContributionStatus,
   type CurrencyCode,
+  type GiftImportRowData,
   type GiftVisibility,
   type PaymentMethodType,
   type UserRole,
 } from '../../lib/api';
+import { BulkImportModal } from './BulkImportModal';
 
 interface GiftsTabProps {
   eventSlug: string;
@@ -131,6 +137,7 @@ export function GiftsTab({ eventSlug, userRole }: GiftsTabProps) {
   // Gift item form
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [showItemForm, setShowItemForm] = useState(false);
+  const [showGiftImportModal, setShowGiftImportModal] = useState(false);
   const [itemTitle, setItemTitle] = useState('');
   const [itemDesc, setItemDesc] = useState('');
   const [itemCategory, setItemCategory] = useState('');
@@ -145,6 +152,7 @@ export function GiftsTab({ eventSlug, userRole }: GiftsTabProps) {
   const [itemAllowOverfund, setItemAllowOverfund] = useState(false);
   const [itemIsFree, setItemIsFree] = useState(false);
   const [itemActive, setItemActive] = useState(true);
+  const [itemDeadlineAt, setItemDeadlineAt] = useState('');
   const [itemImageFile, setItemImageFile] = useState<File | null>(null);
   const [itemImagePreview, setItemImagePreview] = useState<string | null>(null);
   const [savingItem, setSavingItem] = useState(false);
@@ -306,6 +314,7 @@ export function GiftsTab({ eventSlug, userRole }: GiftsTabProps) {
     setItemAllowOverfund(free);
     setItemIsFree(free);
     setItemActive(true);
+    setItemDeadlineAt('');
     setItemImageFile(null);
     setItemImagePreview(null);
     setShowItemForm(true);
@@ -328,6 +337,15 @@ export function GiftsTab({ eventSlug, userRole }: GiftsTabProps) {
     setItemAllowOverfund(item.allowOverfund);
     setItemIsFree(item.isFreeAmount);
     setItemActive(item.isActive);
+    setItemDeadlineAt(
+      item.deadlineAt
+        ? (() => {
+            const d = new Date(item.deadlineAt);
+            const off = d.getTimezoneOffset() * 60 * 1000;
+            return new Date(d.getTime() - off).toISOString().slice(0, 16);
+          })()
+        : '',
+    );
     setItemImageFile(null);
     setItemImagePreview(item.imageUrl ?? null);
     setShowItemForm(true);
@@ -351,6 +369,9 @@ export function GiftsTab({ eventSlug, userRole }: GiftsTabProps) {
           : null,
       allowOverfund: itemIsFree ? true : itemAllowOverfund,
       isFreeAmount: itemIsFree,
+      deadlineAt: itemDeadlineAt
+        ? new Date(itemDeadlineAt).toISOString()
+        : null,
       isActive: itemActive,
     };
 
@@ -718,6 +739,14 @@ export function GiftsTab({ eventSlug, userRole }: GiftsTabProps) {
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
+                onClick={() => setShowGiftImportModal(true)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-medium text-stone-700 hover:bg-[#FAF7F2]"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5 text-[#1E466E]" />
+                <span>Importar Excel/CSV</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => startNewItem(true)}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-medium text-stone-700 hover:bg-[#FAF7F2]"
               >
@@ -736,10 +765,15 @@ export function GiftsTab({ eventSlug, userRole }: GiftsTabProps) {
           </div>
 
           {showItemForm && (
-            <form
-              onSubmit={handleSaveItem}
-              className="space-y-4 rounded-3xl border border-stone-200 bg-white p-6 shadow-sm"
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+              onClick={() => setShowItemForm(false)}
             >
+              <form
+                onSubmit={handleSaveItem}
+                onClick={(e) => e.stopPropagation()}
+                className="max-h-[90vh] w-full max-w-3xl space-y-4 overflow-y-auto rounded-3xl border border-stone-200 bg-white p-6 shadow-2xl"
+              >
               <div className="flex items-center justify-between">
                 <h3 className="font-serif text-xl text-stone-800">
                   {editingItemId ? 'Editar regalo' : 'Agregar regalo'}
@@ -953,6 +987,17 @@ export function GiftsTab({ eventSlug, userRole }: GiftsTabProps) {
                     <option value="USD">Dólares (USD)</option>
                   </select>
                 </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-stone-600">
+                    Fecha límite de aporte (opcional)
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={itemDeadlineAt}
+                    onChange={(e) => setItemDeadlineAt(e.target.value)}
+                    className="w-full rounded-xl border border-stone-200 bg-[#FAF7F2]/60 px-3.5 py-2 text-sm outline-none focus:border-[#B89B72] focus:bg-white"
+                  />
+                </div>
 
                 {!itemIsFree && (
                   <>
@@ -1045,7 +1090,8 @@ export function GiftsTab({ eventSlug, userRole }: GiftsTabProps) {
                   Cancelar
                 </button>
               </div>
-            </form>
+              </form>
+            </div>
           )}
 
           {registryData?.items.length === 0 ? (
@@ -1988,6 +2034,38 @@ export function GiftsTab({ eventSlug, userRole }: GiftsTabProps) {
             </div>
           </div>
         </div>
+      )}
+
+      {showGiftImportModal && (
+        <BulkImportModal<GiftImportRowData>
+          title="Importar regalos desde Excel/CSV"
+          description="Carga múltiples artículos respetando categorías, precios, moneda, aportes parciales y visibilidad (ALL/CIVIL/RELIGIOUS)."
+          columns={[
+            { label: 'Título', render: (d) => d.title || '—' },
+            { label: 'Categoría', render: (d) => d.category ?? '—' },
+            {
+              label: 'Precio',
+              render: (d) =>
+                d.isFreeAmount
+                  ? 'Aporte libre'
+                  : formatMoney(Number(d.price) || 0, d.currency),
+            },
+            {
+              label: 'Visibilidad',
+              render: (d) => VISIBILITY_LABEL[d.visibleIn] ?? d.visibleIn,
+            },
+          ]}
+          onClose={() => setShowGiftImportModal(false)}
+          onDownloadTemplate={(format) =>
+            downloadGiftsImportTemplate(eventSlug, format)
+          }
+          onPreview={(file) => previewGiftsImport(eventSlug, file)}
+          onCommit={(file) => commitGiftsImport(eventSlug, file)}
+          onImported={async (res) => {
+            await loadRegistry();
+            showSuccess(`Se importaron ${res.importedCount} regalos.`);
+          }}
+        />
       )}
     </div>
   );

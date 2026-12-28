@@ -39,6 +39,8 @@ export interface PublicGiftItem {
   minContribution: number | null;
   allowOverfund: boolean;
   isFreeAmount: boolean;
+  deadlineAt: string | null;
+  isDeadlinePassed: boolean;
   sortOrder: number;
   raisedAmount: number;
   remainingAmount: number;
@@ -212,10 +214,20 @@ export interface PublicEvent {
   venueAddress: string;
   mapUrl: string | null;
   dressCode: string | null;
+  dressCodeNote: string | null;
+  quoteText: string | null;
+  quoteAuthor: string | null;
   coverImageUrl: string | null;
   venueImageUrl: string | null;
+  hasSeparateReception: boolean;
+  receptionDate: string | null;
+  receptionVenueName: string | null;
+  receptionVenueAddress: string | null;
+  receptionMapUrl: string | null;
+  receptionImageUrl: string | null;
   backgroundMusicUrl: string | null;
   backgroundMusicTitle: string | null;
+  showMusicTitle: boolean;
   themePreset: string;
   requiresToken: boolean;
   photos: EventPhoto[];
@@ -519,6 +531,15 @@ export async function updateAdminEvent(
     venueAddress: string;
     mapUrl: string | null;
     dressCode: string | null;
+    dressCodeNote: string | null;
+    quoteText: string | null;
+    quoteAuthor: string | null;
+    hasSeparateReception: boolean;
+    receptionDate: string | null;
+    receptionVenueName: string | null;
+    receptionVenueAddress: string | null;
+    receptionMapUrl: string | null;
+    showMusicTitle: boolean;
     themePreset: string;
     whatsappNumber: string | null;
     googleSheetId: string | null;
@@ -607,6 +628,43 @@ export async function deleteVenueImage(slug: string): Promise<void> {
   if (!res.ok) {
     throw new Error(
       await parseErrorMessage(res, 'Error eliminando foto del lugar'),
+    );
+  }
+}
+
+export async function uploadReceptionImage(
+  slug: string,
+  file: File,
+): Promise<{ slug: string; receptionImageUrl: string }> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await fetch(
+    `${API_BASE}/api/admin/events/${encodeURIComponent(slug)}/reception-image`,
+    {
+      method: 'POST',
+      headers: authHeaders(),
+      body: formData,
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorMessage(res, 'Error subiendo foto de la recepción'),
+    );
+  }
+  return res.json();
+}
+
+export async function deleteReceptionImage(slug: string): Promise<void> {
+  const res = await fetch(
+    `${API_BASE}/api/admin/events/${encodeURIComponent(slug)}/reception-image`,
+    {
+      method: 'DELETE',
+      headers: authHeaders(),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorMessage(res, 'Error eliminando foto de la recepción'),
     );
   }
 }
@@ -908,6 +966,7 @@ export async function createAdminGiftItem(
     minContribution?: string | null;
     allowOverfund: boolean;
     isFreeAmount: boolean;
+    deadlineAt?: string | null;
     sortOrder?: number;
     isActive?: boolean;
   },
@@ -939,6 +998,7 @@ export async function updateAdminGiftItem(
     minContribution: string | null;
     allowOverfund: boolean;
     isFreeAmount: boolean;
+    deadlineAt: string | null;
     sortOrder: number;
     isActive: boolean;
   }>,
@@ -1364,4 +1424,168 @@ export async function deleteAdminGuest(id: string): Promise<void> {
   if (!res.ok) {
     throw new Error(await parseErrorMessage(res, 'Error eliminando invitado'));
   }
+}
+
+export interface BulkImportSummary {
+  total: number;
+  newCount: number;
+  duplicateCount: number;
+  errorCount: number;
+}
+
+export interface BulkImportRowResult<TData = Record<string, unknown>> {
+  rowNumber: number;
+  status: 'new' | 'duplicate' | 'error';
+  message?: string;
+  data: TData;
+}
+
+export interface BulkImportPreviewResponse<TData = Record<string, unknown>> {
+  summary: BulkImportSummary;
+  rows: BulkImportRowResult<TData>[];
+}
+
+export interface BulkImportCommitResponse {
+  importedCount: number;
+  skippedDuplicates: number;
+  errorCount: number;
+  summary: BulkImportSummary;
+}
+
+export interface GuestImportRowData {
+  groupName: string;
+  phone: string | null;
+  maxGuests: number;
+  tableNumber: string | null;
+}
+
+export interface GiftImportRowData {
+  title: string;
+  description: string | null;
+  category: string | null;
+  price: string;
+  currency: CurrencyCode;
+  visibleIn: GiftVisibility;
+  allowPartial: boolean;
+  minContribution: string | null;
+  allowOverfund: boolean;
+  isFreeAmount: boolean;
+}
+
+async function downloadAuthenticatedFile(url: string, fallbackFilename: string) {
+  const res = await fetch(url, { headers: authHeaders() });
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Error descargando plantilla'));
+  }
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  const disposition = res.headers.get('Content-Disposition') || '';
+  const match = disposition.match(/filename="([^"]+)"/i);
+  link.download = match?.[1] || fallbackFilename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(objectUrl);
+}
+
+export function downloadGuestsImportTemplate(
+  slug: string,
+  format: 'xlsx' | 'csv' = 'xlsx',
+) {
+  return downloadAuthenticatedFile(
+    `${API_BASE}/api/admin/events/${encodeURIComponent(slug)}/guests/import/template?format=${format}`,
+    `plantilla-invitados.${format}`,
+  );
+}
+
+export async function previewGuestsImport(
+  slug: string,
+  file: File,
+): Promise<BulkImportPreviewResponse<GuestImportRowData>> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await fetch(
+    `${API_BASE}/api/admin/events/${encodeURIComponent(slug)}/guests/import/preview`,
+    {
+      method: 'POST',
+      headers: authHeaders(),
+      body: formData,
+    },
+  );
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Error analizando archivo'));
+  }
+  return res.json();
+}
+
+export async function commitGuestsImport(
+  slug: string,
+  file: File,
+): Promise<BulkImportCommitResponse> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await fetch(
+    `${API_BASE}/api/admin/events/${encodeURIComponent(slug)}/guests/import/commit`,
+    {
+      method: 'POST',
+      headers: authHeaders(),
+      body: formData,
+    },
+  );
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Error importando invitados'));
+  }
+  return res.json();
+}
+
+export function downloadGiftsImportTemplate(
+  slug: string,
+  format: 'xlsx' | 'csv' = 'xlsx',
+) {
+  return downloadAuthenticatedFile(
+    `${API_BASE}/api/admin/events/${encodeURIComponent(slug)}/gifts/items/import/template?format=${format}`,
+    `plantilla-regalos.${format}`,
+  );
+}
+
+export async function previewGiftsImport(
+  slug: string,
+  file: File,
+): Promise<BulkImportPreviewResponse<GiftImportRowData>> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await fetch(
+    `${API_BASE}/api/admin/events/${encodeURIComponent(slug)}/gifts/items/import/preview`,
+    {
+      method: 'POST',
+      headers: authHeaders(),
+      body: formData,
+    },
+  );
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Error analizando archivo'));
+  }
+  return res.json();
+}
+
+export async function commitGiftsImport(
+  slug: string,
+  file: File,
+): Promise<BulkImportCommitResponse> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await fetch(
+    `${API_BASE}/api/admin/events/${encodeURIComponent(slug)}/gifts/items/import/commit`,
+    {
+      method: 'POST',
+      headers: authHeaders(),
+      body: formData,
+    },
+  );
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Error importando regalos'));
+  }
+  return res.json();
 }

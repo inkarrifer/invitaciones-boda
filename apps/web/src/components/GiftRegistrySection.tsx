@@ -460,6 +460,7 @@ export function GiftRegistrySection({
     const isClosedForGift =
       !registry?.isOpen ||
       !data?.hasPaymentMethods ||
+      gift.isDeadlinePassed ||
       (gift.isGoalReached && !gift.allowOverfund) ||
       gift.isReserved;
 
@@ -585,13 +586,30 @@ export function GiftRegistrySection({
               </div>
             )}
 
+            {gift.deadlineAt && !gift.isGoalReached && (
+              <p
+                className={`mt-1 text-[10px] font-medium ${
+                  gift.isDeadlinePassed ? 'text-rose-500' : subTextClass
+                }`}
+              >
+                {gift.isDeadlinePassed
+                  ? 'Plazo finalizado'
+                  : `Hasta el ${new Intl.DateTimeFormat('es-PE', {
+                      day: 'numeric',
+                      month: 'short',
+                    }).format(new Date(gift.deadlineAt))}`}
+              </p>
+            )}
+
             <button
               type="button"
               disabled={isClosedForGift}
               onClick={() => openGiftModal(gift)}
               className={`mt-3 w-full cursor-pointer rounded-full px-4 py-2.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 ${primaryBtnClass}`}
             >
-              {gift.isGoalReached && !gift.allowOverfund
+              {gift.isDeadlinePassed
+                ? 'Plazo finalizado'
+                : gift.isGoalReached && !gift.allowOverfund
                 ? '¡Regalo completado!'
                 : gift.isReserved
                   ? 'En verificación'

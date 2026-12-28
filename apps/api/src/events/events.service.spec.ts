@@ -243,7 +243,7 @@ describe('EventsService', () => {
     });
   });
 
-  it('allows exceeding maxGuests in flexible mode (requiresToken = false) while linking guestGroupId', async () => {
+  it('enforces maxGuests when inviteToken is provided even in flexible mode (requiresToken = false)', async () => {
     mockPrisma.event.findFirst.mockResolvedValue({
       id: 'ev1',
       slug: 'boda-civil',
@@ -263,13 +263,24 @@ describe('EventsService', () => {
       maxGuests: 2,
       responses: [],
     });
+
+    await expect(
+      service.createRsvp('boda-civil', {
+        fullName: 'Familia Pérez',
+        status: RsvpStatus.CONFIRMED,
+        guestCount: 3,
+        inviteToken: 'tok12345',
+      }),
+    ).rejects.toThrow(BadRequestException);
+    expect(mockPrisma.rsvpResponse.create).not.toHaveBeenCalled();
+
     mockPrisma.rsvpResponse.create.mockResolvedValue({
       id: 'rsvp-flex',
       fullName: 'Familia Pérez',
       phone: null,
       email: null,
       status: RsvpStatus.CONFIRMED,
-      guestCount: 3,
+      guestCount: 2,
       companionNames: null,
       dietaryNotes: null,
       messageToCouple: null,
@@ -282,14 +293,52 @@ describe('EventsService', () => {
     const res = await service.createRsvp('boda-civil', {
       fullName: 'Familia Pérez',
       status: RsvpStatus.CONFIRMED,
-      guestCount: 3,
+      guestCount: 2,
       inviteToken: 'tok12345',
     });
 
     expect(res.id).toBe('rsvp-flex');
     expect(mockPrisma.rsvpResponse.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ guestGroupId: 'gg1', guestCount: 3 }),
+        data: expect.objectContaining({ guestGroupId: 'gg1', guestCount: 2 }),
+      }),
+    );
+  });
+
+  it('persists separate reception venue fields and clears them when null', async () => {
+    mockPrisma.event.findUnique.mockResolvedValue({
+      id: 'ev1',
+      slug: 'boda-religiosa',
+    });
+    mockTx.event.update.mockResolvedValue({
+      id: 'ev1',
+      slug: 'boda-religiosa',
+      hasSeparateReception: true,
+      receptionVenueName: 'Salón Imperial',
+      honorees: [],
+      photos: [],
+    });
+
+    await service.updateEvent('boda-religiosa', {
+      hasSeparateReception: true,
+      receptionDate: '2027-04-10T20:00:00.000Z',
+      receptionVenueName: '  Salón Imperial  ',
+      receptionVenueAddress: '  Av. El Sol 500  ',
+      receptionMapUrl: 'https://maps.google.com/?q=salon',
+      themePreset: 'royal-botanical',
+    });
+
+    expect(mockTx.event.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { slug: 'boda-religiosa' },
+        data: expect.objectContaining({
+          hasSeparateReception: true,
+          receptionDate: new Date('2027-04-10T20:00:00.000Z'),
+          receptionVenueName: 'Salón Imperial',
+          receptionVenueAddress: 'Av. El Sol 500',
+          receptionMapUrl: 'https://maps.google.com/?q=salon',
+          themePreset: 'royal-botanical',
+        }),
       }),
     );
   });

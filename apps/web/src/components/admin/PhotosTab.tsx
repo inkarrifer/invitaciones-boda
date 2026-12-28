@@ -4,10 +4,13 @@ import {
   deleteBackgroundMusic,
   deleteCoverPhoto,
   deleteGalleryPhoto,
+  deleteReceptionImage,
   deleteVenueImage,
+  updateAdminEvent,
   uploadBackgroundMusic,
   uploadCoverPhoto,
   uploadGalleryPhoto,
+  uploadReceptionImage,
   uploadVenueImage,
   type AdminEvent,
 } from '../../lib/api';
@@ -24,7 +27,9 @@ export function PhotosTab({ event, onRefresh }: PhotosTabProps) {
   );
   const [uploadingCover, setUploadingCover] = useState(false);
   const [uploadingVenue, setUploadingVenue] = useState(false);
+  const [uploadingReception, setUploadingReception] = useState(false);
   const [uploadingMusic, setUploadingMusic] = useState(false);
+  const [savingMusicPref, setSavingMusicPref] = useState(false);
   const [uploadingGallery, setUploadingGallery] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -80,6 +85,40 @@ export function PhotosTab({ event, onRefresh }: PhotosTabProps) {
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Error eliminando foto del lugar',
+      );
+    }
+  }
+
+  async function handleReceptionChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    setUploadingReception(true);
+    try {
+      await uploadReceptionImage(event.slug, file);
+      await onRefresh();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Error subiendo foto de la recepción',
+      );
+    } finally {
+      setUploadingReception(false);
+      e.target.value = '';
+    }
+  }
+
+  async function handleRemoveReception() {
+    setError(null);
+    try {
+      await deleteReceptionImage(event.slug);
+      await onRefresh();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Error eliminando foto de la recepción',
       );
     }
   }
@@ -248,6 +287,57 @@ export function PhotosTab({ event, onRefresh }: PhotosTabProps) {
       </section>
 
       <section className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8">
+        <h2 className="font-serif text-2xl text-stone-800">
+          Foto de la Recepción / Fiesta (opcional)
+        </h2>
+        <p className="mt-1 text-xs text-stone-500">
+          Se muestra cuando activas la opción &ldquo;La recepción / fiesta es en otro lugar&rdquo; en Evento y Diseño (JPG, PNG o WEBP, máx. 8 MB).
+        </p>
+
+        <div className="mt-4 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+          {event.receptionImageUrl ? (
+            <div className="relative overflow-hidden rounded-2xl border border-stone-200">
+              <img
+                src={event.receptionImageUrl}
+                alt="Foto de la recepción"
+                className="h-36 w-56 object-cover"
+              />
+              <button
+                type="button"
+                onClick={handleRemoveReception}
+                className="absolute top-2 right-2 cursor-pointer rounded-full bg-white/90 p-1.5 text-rose-600 shadow hover:bg-white"
+                title="Eliminar foto de la recepción"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+          ) : (
+            <div className="flex h-36 w-56 items-center justify-center rounded-2xl border border-dashed border-stone-300 bg-[#FAF7F2] text-xs text-stone-400">
+              Sin foto de recepción aún
+            </div>
+          )}
+
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-stone-800 px-5 py-2.5 text-xs font-medium text-stone-50 transition hover:bg-stone-700">
+            <ImagePlus className="h-4 w-4" />
+            <span>
+              {uploadingReception
+                ? 'Subiendo...'
+                : event.receptionImageUrl
+                  ? 'Cambiar foto de recepción'
+                  : 'Subir foto de recepción'}
+            </span>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/avif"
+              onChange={handleReceptionChange}
+              disabled={uploadingReception}
+              className="hidden"
+            />
+          </label>
+        </div>
+      </section>
+
+      <section className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8">
         <div className="flex items-center gap-2">
           <Music2 className="h-5 w-5 text-[#8C7250]" />
           <h2 className="font-serif text-2xl text-stone-800">
@@ -303,6 +393,36 @@ export function PhotosTab({ event, onRefresh }: PhotosTabProps) {
             </button>
           </div>
         )}
+
+        <label className="mt-4 flex cursor-pointer items-center gap-2.5 rounded-2xl border border-stone-200 bg-[#FAF7F2]/50 px-4 py-2.5 text-xs text-stone-700">
+          <input
+            type="checkbox"
+            checked={Boolean(event.showMusicTitle)}
+            disabled={savingMusicPref}
+            onChange={async (e) => {
+              const checked = e.target.checked;
+              setError(null);
+              setSavingMusicPref(true);
+              try {
+                await updateAdminEvent(event.slug, {
+                  showMusicTitle: checked,
+                });
+                await onRefresh();
+              } catch (err) {
+                setError(
+                  err instanceof Error
+                    ? err.message
+                    : 'Error guardando preferencia de música',
+                );
+              } finally {
+                setSavingMusicPref(false);
+              }
+            }}
+          />
+          <span>
+            Mostrar el título / autor de la canción en el botón flotante (si está desactivado, solo se muestran los iconos).
+          </span>
+        </label>
       </section>
 
       <section className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8">

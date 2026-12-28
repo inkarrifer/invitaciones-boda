@@ -11,6 +11,7 @@ const OPTIONS: { key: ThemePresetKey; label: string; dot: string }[] = [
   { key: 'champagne', label: 'Opción A', dot: '#B89B72' },
   { key: 'midnight-gold', label: 'Opción B', dot: '#D4AF37' },
   { key: 'royal-blue', label: 'Opción C', dot: '#1E466E' },
+  { key: 'royal-botanical', label: 'Opción D', dot: '#5B7FA4' },
 ];
 
 /**

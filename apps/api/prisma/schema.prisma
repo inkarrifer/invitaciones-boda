@@ -83,17 +83,28 @@ model Event {
   storyText       String?
   giftInfo        String?
   eventDate       DateTime
-  venueName       String
-  venueAddress    String
-  mapUrl          String?
-  dressCode       String?
+  venueName                 String
+  venueAddress              String
+  mapUrl                    String?
+  dressCode                 String?
+  dressCodeNote             String?
+  quoteText                 String?
+  quoteAuthor               String?
   coverImageUrl             String?
   coverStorageKey           String?
   venueImageUrl             String?
   venueStorageKey           String?
+  hasSeparateReception      Boolean   @default(false)
+  receptionDate             DateTime?
+  receptionVenueName        String?
+  receptionVenueAddress     String?
+  receptionMapUrl           String?
+  receptionImageUrl         String?
+  receptionStorageKey       String?
   backgroundMusicUrl        String?
   backgroundMusicStorageKey String?
   backgroundMusicTitle      String?
+  showMusicTitle            Boolean   @default(false)
   themePreset               String    @default("champagne")
   whatsappNumber  String?
   googleSheetId   String?
@@ -228,6 +239,7 @@ model GiftItem {
   minContribution Decimal?       @db.Decimal(10, 2)
   allowOverfund   Boolean        @default(false)
   isFreeAmount    Boolean        @default(false)
+  deadlineAt      DateTime?
   sortOrder       Int            @default(0)
   isActive        Boolean        @default(true)
   createdAt       DateTime       @default(now())

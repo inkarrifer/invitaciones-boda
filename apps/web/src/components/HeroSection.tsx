@@ -11,6 +11,7 @@ interface HeroSectionProps {
 }
 
 export function HeroSection({ event, theme, guestGroup }: HeroSectionProps) {
+  const isRoyalBotanical = theme.key === 'royal-botanical';
   const formattedDate = new Intl.DateTimeFormat('es-PE', {
     weekday: 'long',
     day: 'numeric',
@@ -19,12 +20,16 @@ export function HeroSection({ event, theme, guestGroup }: HeroSectionProps) {
   }).format(new Date(event.eventDate));
 
   return (
-    <section className="relative overflow-hidden px-6 pt-16 pb-14 text-center sm:pt-24 sm:pb-20">
-      <CornerBotanical className="pointer-events-none absolute -top-4 -left-4 h-40 w-40 sm:h-56 sm:w-56" />
-      <CornerBotanical
-        flipX
-        className="pointer-events-none absolute -top-4 -right-4 h-40 w-40 sm:h-56 sm:w-56"
-      />
+    <section className="relative overflow-hidden px-6 pt-16 pb-12 text-center sm:pt-24 sm:pb-16">
+      {!isRoyalBotanical && (
+        <>
+          <CornerBotanical className="pointer-events-none absolute -top-4 -left-4 h-40 w-40 sm:h-56 sm:w-56" />
+          <CornerBotanical
+            flipX
+            className="pointer-events-none absolute -top-4 -right-4 h-40 w-40 sm:h-56 sm:w-56"
+          />
+        </>
+      )}
 
       <div
         aria-hidden
@@ -44,14 +49,24 @@ export function HeroSection({ event, theme, guestGroup }: HeroSectionProps) {
           <span>{event.title}</span>
         </div>
 
-        <h1 className="font-serif text-5xl font-medium tracking-tight text-stone-800 sm:text-6xl">
+        <h1
+          className={`font-serif text-5xl font-medium tracking-tight sm:text-6xl ${
+            isRoyalBotanical ? 'text-[#1E466E]' : 'text-stone-800'
+          }`}
+        >
           {event.coupleNames}
         </h1>
 
         <FloralDivider />
 
         {event.coverImageUrl && (
-          <div className="mx-auto max-w-sm overflow-hidden rounded-3xl border border-stone-200/90 bg-white p-2 shadow-md">
+          <div
+            className={`mx-auto max-w-sm overflow-hidden rounded-3xl border bg-white p-2 shadow-md ${
+              isRoyalBotanical
+                ? 'border-[#C7A972]/60 ring-1 ring-[#C7A972]/20'
+                : 'border-stone-200/90'
+            }`}
+          >
             <img
               src={event.coverImageUrl}
               alt={event.coupleNames}
@@ -65,13 +80,21 @@ export function HeroSection({ event, theme, guestGroup }: HeroSectionProps) {
         </p>
 
         {guestGroup && (
-          <div className="mx-auto inline-flex flex-col items-center rounded-2xl border border-[#DFD5C5] bg-white/85 px-6 py-2.5 shadow-xs backdrop-blur-sm">
+          <div
+            className={`mx-auto inline-flex flex-col items-center rounded-2xl border bg-white/90 px-6 py-2.5 shadow-xs backdrop-blur-sm ${
+              isRoyalBotanical ? 'border-[#C7A972]/55' : 'border-[#DFD5C5]'
+            }`}
+          >
             <span
               className={`text-[10px] uppercase tracking-[0.24em] ${theme.accentTextClass}`}
             >
               Con especial cariño para
             </span>
-            <span className="mt-0.5 font-serif text-xl text-stone-800">
+            <span
+              className={`mt-0.5 font-serif text-xl ${
+                isRoyalBotanical ? 'text-[#1E466E]' : 'text-stone-800'
+              }`}
+            >
               {guestGroup.groupName}
             </span>
             {event.requiresToken && (
